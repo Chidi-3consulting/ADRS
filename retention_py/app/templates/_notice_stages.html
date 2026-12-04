@@ -1,0 +1,39 @@
+{# Checkboxes for an expiry-notice schedule. choices: {days: label}; selected: list of days. #}
+{% macro notice_stage_checkboxes(name, choices, selected, id_prefix) %}
+<div class="d-flex flex-wrap gap-3" role="group" aria-label="Expiry notice stages">
+  {% for days, label in choices.items() %}
+  <div class="form-check">
+    <input class="form-check-input" type="checkbox" name="{{ name }}" id="{{ id_prefix }}_{{ days }}"
+           value="{{ days }}" {{ 'checked' if days in selected else '' }}>
+    <label class="form-check-label small" for="{{ id_prefix }}_{{ days }}">{{ label }} before</label>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# A category's own schedule, or the organisation's. own_stages empty = organisation schedule. #}
+{% macro category_notice_block(choices, org_stages, own_stages, nonce) %}
+<div class="mb-4">
+  <div class="form-check form-switch mb-1">
+    <input class="form-check-input" type="checkbox" role="switch" name="notice_override"
+           id="notice_override" {{ 'checked' if own_stages else '' }}>
+    <label class="form-check-label small fw-bold text-muted" for="notice_override">
+      Give this category its own expiry notice schedule
+    </label>
+  </div>
+  <div class="form-text small mb-2">
+    When off, the organisation's schedule applies:
+    {% for d in org_stages %}{{ choices.get(d, d ~ ' days') }}{{ ', ' if not loop.last else '' }}{% endfor %}
+    before the deletion date. The shortest stage starts the review.
+  </div>
+  <fieldset id="notice_stage_set" {{ '' if own_stages else 'disabled' }}>
+    {{ notice_stage_checkboxes('notice_stages', choices, own_stages or org_stages, 'cat_notice') }}
+  </fieldset>
+  <script nonce="{{ nonce }}">
+    (function () {
+      var sw = document.getElementById("notice_override"), set = document.getElementById("notice_stage_set");
+      sw.addEventListener("change", function () { set.disabled = !sw.checked; });
+    })();
+  </script>
+</div>
+{% endmacro %}

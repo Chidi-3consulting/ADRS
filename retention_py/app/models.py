@@ -85,6 +85,9 @@ class DataCategory(Base):
     requires_dual_approval = Column(Boolean, default=False, nullable=False)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     review_frequency = Column(Enum("monthly", "quarterly", "annually"), default="quarterly", nullable=False)
+    # This category's own expiry-notice schedule, days before expiry ("365,180,30");
+    # empty means the organisation's schedule (notice_stages setting) applies.
+    notice_stages = Column(String(100), nullable=True)
     processing_role = Column(Enum("controller", "processor", "joint_controller"), default="controller", nullable=False)
     processor_name = Column(String(255), nullable=True)
     processor_contact = Column(String(255), nullable=True)
@@ -150,6 +153,8 @@ class DataRecord(Base):
     disposal_requested_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     review_flagged_at = Column(DateTime, nullable=True)
     escalation_sent_at = Column(DateTime, nullable=True)
+    # Smallest notice stage (days before expiry) already sent for the current end date.
+    last_notice_days = Column(Integer, nullable=True)
     legal_hold = Column(Boolean, default=False, nullable=False)
     legal_hold_reason = Column(Text, nullable=True)
     legal_hold_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

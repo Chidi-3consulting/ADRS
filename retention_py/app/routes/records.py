@@ -20,7 +20,7 @@ from app.database import get_db
 from app.models import DataRecord, DataCategory, CategoryRetentionRule, AuditLog, Attachment, User
 from app.auth import get_session, verify_stepup_authentication
 from app.helpers import get_country_regulation_labels, get_framework_badge, log_audit
-from app.engine import needs_dual_approval, calculate_retention_end_date, effective_policy, execute_disposal, get_org_setting, retention_clock
+from app.engine import needs_dual_approval, calculate_retention_end_date, effective_policy, execute_disposal, retention_clock, review_window_days
 
 templates_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
 templates = Jinja2Templates(directory=templates_path)
@@ -105,10 +105,7 @@ def list_records(
 
     # P4 fix: Use case() expressions instead of func.sum(bool_expr) for cross-DB compatibility
     from sqlalchemy import case
-    try:
-        due_soon_days = int(get_org_setting(db, org_id, "review_alert_days", "30") or 30)
-    except ValueError:
-        due_soon_days = 30
+    due_soon_days = review_window_days(db, org_id)
     soon_limit = today + timedelta(days=due_soon_days)
     live = and_(DataRecord.status != 'disposed', DataRecord.legal_hold == False)  # noqa: E712
     kpi_query = db.query(
