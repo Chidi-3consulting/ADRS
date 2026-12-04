@@ -162,3 +162,16 @@ if IS_PRODUCTION and not _local_ok and (
     print("FATAL: in production STORAGE_BACKEND must be 's3' with S3_BUCKET, S3_ACCESS_KEY_ID and "
           "S3_SECRET_ACCESS_KEY set (local disk is ephemeral).", file=sys.stderr)
     sys.exit(1)
+
+# ── Audit signing keys (app/core/audit_signing.py) ──
+# A malformed AUDIT_SIGNING_KEYS would make every audited action fail; refuse to start instead.
+if os.getenv("AUDIT_SIGNING_KEYS", "").strip():
+    from app.core.audit_signing import SigningKeyError as _SigningKeyError, keys as _audit_keys
+    try:
+        _audit_keys()
+    except _SigningKeyError as _e:
+        print(f"FATAL: {_e}", file=sys.stderr)
+        sys.exit(1)
+elif IS_PRODUCTION:
+    print("WARNING: AUDIT_SIGNING_KEYS is not set; audit entries are signed with a key derived from "
+          "SECRET_KEY. Set a separate key so the two can be rotated independently.", file=sys.stderr)

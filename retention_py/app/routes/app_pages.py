@@ -166,7 +166,8 @@ def view_audit_log(request: Request, page: int = 1, action: str = "", entity_typ
         "page_num": page,
         "total_pages": pages,
         "total": total,
-        "chain_valid": chain_valid
+        "chain_valid": chain_valid,
+        "unsigned_count": chain_result.get("unsigned_count", 0),
     }))
 
 

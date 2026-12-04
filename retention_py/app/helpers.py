@@ -463,6 +463,9 @@ def log_audit(db: Session, org_id: int, action: str, entity_type: str, entity_id
         created_at=_created,
     )
     db.add(log_entry)
+    db.flush()  # the signature covers the entry's id
+    from app.core.audit_signing import sign
+    sign(log_entry)
     db.commit()
 
 # ═══════════════════════════════════════════════════════════════════════════

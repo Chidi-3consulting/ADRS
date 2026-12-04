@@ -202,6 +202,9 @@ class AuditLog(Base):
     ip_address = Column(String(45), nullable=True)
     prev_hash = Column(String(64), nullable=True)
     row_hash = Column(String(64), nullable=True)
+    # HMAC-SHA256 under a key outside the database (app/core/audit_signing.py)
+    signature = Column(String(64), nullable=True)
+    signing_key_id = Column(String(16), nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
 
     executor = relationship("User")

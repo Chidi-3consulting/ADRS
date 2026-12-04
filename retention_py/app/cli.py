@@ -377,6 +377,38 @@ def cmd_set_billing_mode(args) -> int:
         db.close()
 
 
+def cmd_sign_audit_log(_args) -> int:
+    """Sign audit entries written before signing began. An organisation whose chain is already
+    broken is skipped and reported: signing it would vouch for entries that were changed."""
+    from app.core.audit_signing import keys, sign
+    from app.database import SessionLocal
+    from app.engine import _verify_org_chain
+    from app.models import AuditLog
+
+    keys()  # a bad AUDIT_SIGNING_KEYS fails here, before anything is written
+    db = SessionLocal()
+    failed = []
+    try:
+        org_ids = [o for (o,) in db.query(AuditLog.organization_id).distinct().order_by(AuditLog.organization_id)]
+        for org_id in org_ids:
+            check = _verify_org_chain(db, org_id, limit=10**9)
+            if not check["ok"]:
+                failed.append(org_id)
+                log.error("Organisation %s: chain broken at entry %s; not signed. Investigate first.",
+                          org_id, check["first_broken_log_id"])
+                continue
+            rows = (db.query(AuditLog).filter(AuditLog.organization_id == org_id, AuditLog.signature.is_(None),
+                                              AuditLog.row_hash.isnot(None)).order_by(AuditLog.id).all())
+            for row in rows:
+                sign(row)
+            db.commit()
+            if rows:
+                log.info("Organisation %s: signed %s earlier entries.", org_id, len(rows))
+        return 1 if failed else 0
+    finally:
+        db.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     # Read the same .env as the web app before anything imports app.config,
     # or commands run on the server would silently use a local SQLite file.
@@ -418,6 +450,9 @@ def main(argv: list[str] | None = None) -> int:
     bm.add_argument("--plan", default=None, choices=["core", "enterprise"], help="plan given while exempt")
     bm.add_argument("--reason", default=None, help="why (recorded in the audit trail)")
     bm.set_defaults(fn=cmd_set_billing_mode)
+
+    sub.add_parser("sign-audit-log", help="sign audit entries written before signing began (intact chains only)"
+                   ).set_defaults(fn=cmd_sign_audit_log)
 
     args = p.parse_args(argv)
     return args.fn(args)

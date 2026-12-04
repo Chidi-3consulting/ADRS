@@ -176,6 +176,23 @@ Where:
 - `created_at` is formatted as `YYYY-MM-DD HH:MM:SS`
 - `prev_hash` is the `row_hash` of the previous audit entry (or `"0" × 64` for the first entry)
 
+**Signatures.** A hash chain alone shows that the entries agree with each other, but someone
+with write access to the database could edit an entry and recompute every later hash. Each
+entry is therefore also signed:
+
+```
+signature = HMAC-SHA256(key, "id|organization_id|row_hash|created_at")
+```
+
+The key comes from `AUDIT_SIGNING_KEYS` in the server environment and is never stored in the
+database. `signing_key_id` records which key signed the entry, so keys can be rotated: list
+the new key first and keep the old ones for verification. Verification fails on a wrong
+signature, an unknown key id, or an unsigned entry that follows a signed one (signatures
+stripped). Entries written before signing began are reported as "not signed" until
+`python -m app.cli sign-audit-log` signs them; that command refuses any organisation whose
+chain is already broken. Removing the most recent entries (truncating the end of the ledger)
+cannot be detected from the ledger alone; keep regular audit exports for that.
+
 ### 3.2 Audit Trail Column Reference
 
 | Column | Type | Description |
@@ -190,6 +207,8 @@ Where:
 | `ip_address` | String(45) | Client IP address |
 | `prev_hash` | String(64) | SHA-256 hash of the preceding entry |
 | `row_hash` | String(64) | SHA-256 hash of the current entry |
+| `signature` | String(64) | HMAC-SHA256 signature of the entry |
+| `signing_key_id` | String(16) | Which key from `AUDIT_SIGNING_KEYS` signed it |
 | `created_at` | DateTime | Timestamp of the event |
 
 ### 3.3 Chain Verification

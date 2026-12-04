@@ -9,7 +9,7 @@
         <a href="/dashboard" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
         <h1 class="h3 mb-0 fw-bold text-dark">Audit ledger</h1>
       </div>
-      <p class="text-muted mb-0 small mt-1">Every action is recorded. Each entry carries a hash of the entry before it, so a changed or removed entry breaks the chain.</p>
+      <p class="text-muted mb-0 small mt-1">Every action is recorded. Each entry carries a hash of the entry before it and is signed with a key kept outside the database, so a changed or removed entry breaks the chain.</p>
     </div>
     <div class="d-flex gap-2 align-items-center flex-wrap">
       {% if chain_valid %}
@@ -26,6 +26,13 @@
       </a>
     </div>
   </div>
+
+  {% if unsigned_count %}
+  <div class="alert alert-warning small" role="status">
+    {{ unsigned_count }} older {{ 'entry is' if unsigned_count == 1 else 'entries are' }} not signed: they were written before audit signing began.
+    Their hashes are still checked. SafeData support can sign them once the chain is confirmed intact.
+  </div>
+  {% endif %}
 
   <!-- Filters Toolbar -->
   <div class="card shadow-sm border-0 rounded-4 bg-white mb-4">

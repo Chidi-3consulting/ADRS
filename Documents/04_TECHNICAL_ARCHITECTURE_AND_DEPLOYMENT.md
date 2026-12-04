@@ -231,6 +231,8 @@ All dependencies are specified in `requirements.txt`:
 | `APP_NAME` | `SafeData — 3Consulting Python` | Application display name |
 | `APP_URL` | `http://127.0.0.1:8200` | Base URL for generated links |
 | `SECRET_KEY` | *(dev default)* | Session signing key (must be random in production) |
+| `AUDIT_SIGNING_KEYS` | *(derived from SECRET_KEY)* | Audit signing keys, `k2:<secret>,k1:<older>` (first signs, all verify; at least 32 characters each) |
+| `PLATFORM_EMAIL_DOMAIN` | `3consult-ng.com` | Platform staff must use an address at this domain |
 | `DATABASE_URL` | `sqlite:///retention.db` | SQLAlchemy connection string |
 | `ALLOWED_HOSTS` | `*` | Comma-separated allowed hostnames (restrict in production) |
 | `TRUSTED_PROXIES` | *(empty)* | Comma-separated proxy IPs for `X-Forwarded-For` |
@@ -296,7 +298,8 @@ ALLOWED_HOSTS="retention.3consult-ng.com"
 ### 8.3 Database Migration Execution
 ```bash
 cd retention_py
-alembic upgrade head
+python -m app.cli migrate
+python -m app.cli sign-audit-log   # once, after the audit-signing release: signs earlier entries
 ```
 
 ### 8.4 Database Security Hardening (REVOKE UPDATE/DELETE)

@@ -1777,9 +1777,12 @@ def _verify_org_chain(db: Session, org_id: int, limit: int) -> dict:
         return (row[0] if row else None) or zero
 
     expected = (rows[0].prev_hash or zero) if rows else zero
+    from app.core.audit_signing import signature_ok
     legacy_links_allowed = True
     prev_id = None
     verified = 0
+    unsigned = 0
+    signed_seen = False
     for entry in rows:
         if not entry.row_hash:  # written before row hashes existed
             verified += 1
@@ -1792,13 +1795,27 @@ def _verify_org_chain(db: Session, org_id: int, limit: int) -> dict:
             if legacy_links_allowed and not adjacent and link != global_previous(entry.id):
                 legacy_links_allowed = False
         elif not (legacy_links_allowed and link == global_previous(entry.id)):
-            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id}
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id,
+                    "unsigned_count": unsigned}
         if not _audit_row_hash_ok(entry, link):
-            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id}
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id,
+                    "unsigned_count": unsigned}
+        # The hash chain can be recomputed by anyone who can write to the database; the
+        # signature cannot. Once entries are signed, an unsigned one after them was stripped.
+        if entry.signature or entry.signing_key_id:
+            if not signature_ok(entry):
+                return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id,
+                        "unsigned_count": unsigned}
+            signed_seen = True
+        elif signed_seen:
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id,
+                    "unsigned_count": unsigned}
+        else:
+            unsigned += 1  # written before signing began; `python -m app.cli sign-audit-log`
         expected = entry.row_hash
         prev_id = entry.id
         verified += 1
-    return {"ok": True, "verified_count": verified, "first_broken_log_id": None}
+    return {"ok": True, "verified_count": verified, "first_broken_log_id": None, "unsigned_count": unsigned}
 
 
 def verify_audit_chain(db: Session, org_id: int = None, limit: int = 5000) -> dict:
@@ -1811,11 +1828,12 @@ def verify_audit_chain(db: Session, org_id: int = None, limit: int = 5000) -> di
         result = _verify_org_chain(db, org_id, limit)
         broken_orgs = [] if result["ok"] else [org_id]
     else:
-        result = {"ok": True, "verified_count": 0, "first_broken_log_id": None}
+        result = {"ok": True, "verified_count": 0, "first_broken_log_id": None, "unsigned_count": 0}
         broken_orgs = []
         for (oid,) in db.query(AuditLog.organization_id).distinct().order_by(AuditLog.organization_id).all():
             part = _verify_org_chain(db, oid, limit)
             result["verified_count"] += part["verified_count"]
+            result["unsigned_count"] += part["unsigned_count"]
             if not part["ok"]:
                 broken_orgs.append(oid)
                 result["ok"] = False
