@@ -79,6 +79,18 @@ def authenticate_api_key(
             detail="Organisation account is suspended. Contact support."
         )
 
+    # A locked subscription (ended trial, cancelled) keeps read access so the customer can take
+    # their data out, as the web app does, but nothing new is written.
+    from app.core.billing import billing_state
+    from app.core.clock import utcnow
+    method = request.method if request is not None else "POST"
+    if method not in ("GET", "HEAD") and billing_state(org, utcnow()) == "locked":
+        _log_api_auth_failure(db, api_key, "billing_locked", ip)
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="This organisation's subscription has ended. Data can still be read; renew to send new data."
+        )
+
     # Enforce rate limiting using the key's configured per-minute limit
     limit = api_key.rate_limit_per_min or 60
     if not within_rate_limit(db, api_key.id, limit_per_min=limit):

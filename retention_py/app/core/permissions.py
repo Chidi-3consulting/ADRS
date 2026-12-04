@@ -54,6 +54,20 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "org.delete": frozenset({"owner"}),
 }
 
+# Permissions that act on the whole group (its settings, API keys and connected systems,
+# retention runs, verified domains, billing). Only a role held for the group grants them:
+# an Administrator of one company does not run the group.
+GROUP_ONLY = frozenset(
+    {
+        "settings.manage",
+        "integrations.manage",
+        "retention.run",
+        "domains.manage",
+        "billing.manage",
+        "org.delete",
+    }
+)
+
 # The old three-role model (admin / dpo / data_owner) is still read by templates and older
 # code; every scoped role maps onto one of them during the transition.
 LEGACY_ROLE = {

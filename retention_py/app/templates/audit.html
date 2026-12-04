@@ -118,7 +118,7 @@
               </thead>
               <tbody>
                 {% for r in rows %}
-                  <tr>
+                  <tr data-audit-subject="{{ r.entity_type }}:{{ r.entity_id if r.entity_id is not none else '' }}">
                     <td class="font-mono" style="color: var(--sd-gray-400); font-size: var(--sd-text-xs);">#{{ r.id }}</td>
                     <td class="text-nowrap font-mono" style="font-size: var(--sd-text-xs);">{{ r.created_at.strftime('%Y-%m-%d %H:%M:%S') if r.created_at else 'None' }}</td>
                     <td>

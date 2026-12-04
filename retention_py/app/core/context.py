@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session
 from app.core.clock import utcnow
-from app.core.permissions import role_has
+from app.core.permissions import GROUP_ONLY, role_has
 from app.database import get_db
 
 
@@ -41,10 +41,20 @@ class Ctx:
         return unit_id == scope_id
 
     def can(self, permission: str, entity_id: int | None = None, unit_id: int | None = None) -> bool:
+        if permission in GROUP_ONLY:
+            return self.can_for_group(permission)
         return any(
             role_has(role, permission) and self._covers(st, sid, entity_id, unit_id)
             for role, st, sid in self.memberships
         )
+
+    def can_for_group(self, permission: str) -> bool:
+        """Held through a role for the whole group, not one company or department."""
+        return any(role_has(role, permission) and st == "group" for role, st, _ in self.memberships)
+
+    @property
+    def sees_whole_group(self) -> bool:
+        return self.full_entity_ids is None
 
     def only_own_records(self) -> bool:
         """True when the only role held is Data Owner: they work in the categories they own.

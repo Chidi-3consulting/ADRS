@@ -61,6 +61,8 @@ def view_structure(request: Request, db: Session = Depends(get_db), ctx: Ctx = D
 def add_entity(request: Request, name: str = Form(...), legal_name: str = Form(""), country: str = Form(...),
                seed: str = Form(""), db: Session = Depends(get_db),
                ctx: Ctx = Depends(require("structure.manage"))):
+    if not ctx.can_for_group("structure.manage"):
+        raise HTTPException(status_code=403, detail="Only the group's Owners and Administrators add companies")
     name, legal_name, country = name.strip()[:255], legal_name.strip()[:255], country.strip().upper()
     if not name or country not in SafeData_SUPPORTED_COUNTRIES:
         return templates.TemplateResponse(
@@ -84,6 +86,8 @@ def add_unit(request: Request, entity_id: int = Form(...), name: str = Form(...)
              ctx: Ctx = Depends(require("structure.manage"))):
     if entity_id not in ctx.entity_ids:
         raise HTTPException(status_code=404, detail="Company not found")
+    if not ctx.can("structure.manage", entity_id=entity_id):
+        raise HTTPException(status_code=403, detail="You manage departments only in your own company")
     name = name.strip()[:255]
     if not name:
         return RedirectResponse(url="/structure?error=unit_name", status_code=303)
@@ -102,6 +106,8 @@ def delete_unit(unit_id: int, request: Request, db: Session = Depends(get_db),
     unit = db.query(Unit).filter(Unit.id == unit_id, Unit.organization_id == ctx.org_id).first()
     if unit is None:
         raise HTTPException(status_code=404, detail="Department not found")
+    if not ctx.can("structure.manage", entity_id=unit.entity_id):
+        raise HTTPException(status_code=403, detail="You manage departments only in your own company")
     # people whose only access was this department lose it with the department
     db.query(Membership).filter(Membership.organization_id == ctx.org_id, Membership.scope_type == "unit",
                                 Membership.scope_id == unit.id).delete(synchronize_session=False)

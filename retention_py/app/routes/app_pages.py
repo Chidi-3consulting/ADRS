@@ -107,7 +107,8 @@ def view_audit_log(request: Request, page: int = 1, action: str = "", entity_typ
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
 
     # Build query
-    q = db.query(AuditLog).filter(AuditLog.organization_id == org_id)
+    from app.core.audit_scope import scoped as _audit_scoped
+    q = _audit_scoped(db.query(AuditLog).filter(AuditLog.organization_id == org_id), ctx)
     if action:
         q = q.filter(AuditLog.action == action)
     if entity_type:
@@ -141,9 +142,9 @@ def view_audit_log(request: Request, page: int = 1, action: str = "", entity_typ
     chain_valid = chain_result["ok"]
 
     # Distinct actions for filter dropdown
-    actions = [r[0] for r in db.query(AuditLog.action).filter(
+    actions = [r[0] for r in _audit_scoped(db.query(AuditLog.action).filter(
         AuditLog.organization_id == org_id
-    ).distinct().order_by(AuditLog.action).all()]
+    ), ctx).distinct().order_by(AuditLog.action).all()]
 
     # Fetch user names for performed_by
     user_map = {}
@@ -178,7 +179,9 @@ def export_audit_csv(request: Request, db: Session = Depends(get_db), ctx: Ctx =
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
-    logs = db.query(AuditLog).filter(AuditLog.organization_id == org_id).order_by(AuditLog.id.desc()).all()
+    from app.core.audit_scope import scoped as _audit_scoped
+    logs = (_audit_scoped(db.query(AuditLog).filter(AuditLog.organization_id == org_id), ctx)
+            .order_by(AuditLog.id.desc()).all())
 
     users = {u.id: u.name for u in db.query(User).filter(User.organization_id == org_id).all()}
 
