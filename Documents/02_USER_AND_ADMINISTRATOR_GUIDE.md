@@ -44,18 +44,32 @@ SafeData strictly enforces Role-Based Access Control (RBAC). Every user belongs 
 2. Verification tokens expire after **24 hours**.
 3. Until verified, authenticated users are redirected to `/verify_email` and cannot access other features.
 
-### 2.3 Initial Setup Wizard
-1. On first login, if the system has not been configured, users are redirected to `/setup`.
-2. The setup wizard configures essential system settings.
-3. Once complete, the `setup_complete` flag is set and the guard is removed.
+### 2.3 Platform Owner (3Consulting staff)
+There is no setup page on the web. The first Platform Owner is created on the server:
 
-### 2.4 User Provisioning via Invitation
-1. Log in as an **Admin** and navigate to **Settings → User Management** (`/users`).
-2. Click **Invite User**.
-3. Provide Full Name, Email, and Role (`admin`, `dpo`, or `data_owner`).
-4. The system generates a **token-based invitation link** with an expiry date.
-5. The invited user receives the link, navigates to `/invite/accept`, and creates their account.
-6. Invitations can be **revoked** by the Admin before acceptance.
+```
+python -m app.cli create-platform-owner --email you@3consult-ng.com --name "Your Name"
+```
+
+The password is read from `SAFEDATA_ADMIN_PASSWORD` or asked for twice. The address must be at
+`PLATFORM_EMAIL_DOMAIN` (default `3consult-ng.com`), and the platform pages open only after the
+account turns on two-factor sign-in. Other commands:
+
+- `grant-platform-role --email ... --role super_admin|support|platform_owner|none` (Support can view, not change; the last Platform Owner cannot be removed)
+- `set-billing-mode --org <id|slug|domain> --mode standard|internal|complimentary [--until YYYY-MM-DD] [--plan core|enterprise] --reason "..."` (complimentary needs an end date; every change is audited)
+
+### 2.4 Inviting people (Team page, `/users`)
+1. An **Owner** or **Administrator** opens **Team** and clicks **Invite someone**.
+2. Choose a role (Owner, Administrator, Privacy Officer, Data Owner, Contributor, Auditor, Viewer),
+   where it applies (whole group, one company or one department) and, optionally, the
+   **last day of access** (for an external auditor or consultant).
+3. The person receives a link valid for 7 days. New people choose their own password; someone who
+   already uses SafeData in another organisation signs in with their existing password and can then
+   switch between organisations from the sidebar.
+4. Admins can add or remove roles on the Team page, cancel pending invitations and disable accounts
+   (which signs them out everywhere). Only an Owner can make or remove an Owner, a company
+   administrator can grant roles only inside their company, and the last Owner cannot be removed.
+   Admins no longer create accounts with a password they choose.
 
 ### 2.5 Password Policy
 - Minimum **10 characters**.

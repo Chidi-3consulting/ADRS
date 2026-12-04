@@ -9,8 +9,7 @@ Provides:
   5. 2FA policy enforcement (require_2fa_roles redirect)
   6. Subscription/trial enforcement (redirect expired orgs to /billing)
   7. Email verification enforcement (redirect unverified to /verify_email)
-  8. Setup-complete guard (redirect to /setup if not yet configured)
-  9. Request body size limiting (Gap 8)
+  8. Request body size limiting (Gap 8)
 """
 import secrets
 import hashlib
@@ -215,7 +214,7 @@ def _constant_time_compare(a: str, b: str) -> bool:
 # Routes that don't require an active session
 PUBLIC_PATHS = (
     "/", "/login", "/register", "/logout", "/forgot_password", "/reset_password",
-    "/signup", "/legal", "/healthz", "/health", "/verify_email", "/setup",
+    "/signup", "/legal", "/healthz", "/health", "/verify_email",
     "/invite/accept", "/domains/verify", "/static/", "/api/", "/openapi.json",
     "/api/docs", "/api/redoc", "/webhooks/", "/landing",
 )
@@ -249,7 +248,6 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
       - Enforce email verification (Gap 2)
       - Enforce 2FA policy
       - Enforce subscription status + trial expiry (Gap 11)
-      - Enforce setup-complete guard (Gap 3)
     """
 
     async def dispatch(self, request: Request, call_next):
@@ -258,21 +256,6 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
         # Skip enforcement for public routes and static files
         if _is_public_path(path):
             return await call_next(request)
-
-        # ── Setup-complete guard (Gap 3) ──
-        # Redirect to /setup if not yet configured for protected routes
-        try:
-            from app.database import SessionLocal
-            from app.auth import setup_is_complete
-            _db = SessionLocal()
-            try:
-                if not setup_is_complete(_db):
-                    if path != "/setup":
-                        return RedirectResponse(url="/setup", status_code=303)
-            finally:
-                _db.close()
-        except Exception:
-            pass  # Don't block on setup check failures
 
         session = get_session(request)
         if getattr(request.state, "session_expired", False):

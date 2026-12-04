@@ -504,20 +504,3 @@ def test_verification_covers_the_newest_entries_when_the_ledger_is_long(db):
     last.action = "tampered"
     db.commit()
     assert verify_audit_chain(db, limit=3)["ok"] is False  # the oldest-5000 rule would have missed this
-
-
-# ── setup wizard ──
-
-
-def test_setup_counts_as_done_when_any_user_exists_even_without_the_flag(client, db):
-    from app.auth import setup_is_complete
-    from app.models import SystemSetting
-    db.query(SystemSetting).delete()
-    db.commit()
-    assert setup_is_complete(db) is False
-    _user(db)
-    assert setup_is_complete(db) is True
-    r = client.post("/setup", data={"org_name": "Evil", "name": "E", "email": "e@evil.test", "password": PW,
-                                    "password_confirm": PW}, follow_redirects=False)
-    assert r.status_code == 303 and "/login" in r.headers["location"]
-    assert db.query(User).filter(User.email == "e@evil.test").count() == 0

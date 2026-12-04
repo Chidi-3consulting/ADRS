@@ -62,6 +62,7 @@ def live_roles(db, user_id: int, org_id: int) -> list[str]:
 
 
 def claims_for(db, user, org) -> dict:
+    from app.core.platform import is_platform_staff
     roles = live_roles(db, user.id, org.id)
     top = next((r for r in ROLE_PRIORITY if r in roles), None)
     return {
@@ -69,7 +70,7 @@ def claims_for(db, user, org) -> dict:
         "roles": roles, "role": LEGACY_ROLE.get(top, "none"),
         "org_id": org.id, "org_name": org.name, "org_domain": org.primary_domain,
         "org_status": org.status, "country": org.country or "OTHER",
-        "is_platform_admin": bool(user.platform_role or user.is_platform_admin),
+        "is_platform_admin": is_platform_staff(user),
         "platform_role": user.platform_role,
         "must_change_password": bool(user.must_change_password), "twofa_enabled": bool(user.twofa_enabled),
         "email_verified": user.email_verified_at is not None,

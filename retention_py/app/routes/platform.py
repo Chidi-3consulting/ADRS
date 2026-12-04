@@ -8,7 +8,7 @@ from sqlalchemy import func
 
 from app.database import get_db
 from app.models import Organization, User, DataRecord, PaymentTransaction
-from app.auth import get_session
+from app.core.platform import require_platform
 from app.helpers import log_audit, get_country_regulation_labels
 
 templates_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
@@ -16,16 +16,8 @@ templates = Jinja2Templates(directory=templates_path)
 
 router = APIRouter()
 
-def require_platform_admin(request: Request):
-    session = get_session(request)
-    if not session or "user_id" not in session:
-        raise HTTPException(status_code=303, detail="Redirect to login")
-    if not session.get("is_platform_admin"):
-        raise HTTPException(status_code=403, detail="Platform administrator access required.")
-    return session
-
 @router.get("/platform", response_class=HTMLResponse)
-def view_platform_dashboard(request: Request, db: Session = Depends(get_db), session: dict = Depends(require_platform_admin)):
+def view_platform_dashboard(request: Request, db: Session = Depends(get_db), session: dict = Depends(require_platform())):
     # Calculate metrics
     orgs_count = db.query(Organization).count()
     active_orgs = db.query(Organization).filter(Organization.status == "active").count()
@@ -64,7 +56,7 @@ def view_platform_dashboard(request: Request, db: Session = Depends(get_db), ses
     return templates.TemplateResponse(request=request, name="platform_dashboard.html", context=context)
 
 @router.get("/platform/organizations", response_class=HTMLResponse)
-def view_platform_organizations(request: Request, db: Session = Depends(get_db), session: dict = Depends(require_platform_admin)):
+def view_platform_organizations(request: Request, db: Session = Depends(get_db), session: dict = Depends(require_platform())):
     orgs = db.query(Organization).order_by(Organization.created_at.desc()).all()
     
     # Enrich with user and record count
@@ -108,7 +100,7 @@ def handle_set_org_status(
     org_id: int = Form(...),
     status: str = Form(...),
     db: Session = Depends(get_db),
-    session: dict = Depends(require_platform_admin)
+    session: dict = Depends(require_platform(write=True))
 ):
     if status not in ["active", "trial", "suspended"]:
         raise HTTPException(status_code=400, detail="Invalid status")

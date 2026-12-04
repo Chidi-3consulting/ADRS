@@ -351,20 +351,6 @@ def verify_email_token(db: Session, token: str) -> bool:
     return True
 
 
-def setup_is_complete(db: Session) -> bool:
-    """Check if initial setup has been completed (system_settings key)."""
-    from app.models import SystemSetting, User
-    row = db.query(SystemSetting).filter(
-        SystemSetting.setting_key == "setup_complete"
-    ).first()
-    if row is not None and row.setting_value == "1":
-        return True
-    # Installs created with `create-admin` or the sign-up form never wrote the flag. Any
-    # existing user means the system is already set up; otherwise the public /setup page
-    # would let a stranger create an administrator on a live site.
-    return db.query(User.id).first() is not None
-
-
 # ── Step-Up Authentication (Safe Delete & High-Risk Actions) ──
 
 def verify_stepup_authentication(db: Session, user_id: int, auth_credential: str, ip: str = "") -> tuple[bool, str]:

@@ -51,7 +51,6 @@ def db():
     org = Organization(name="Test Organisation", slug="test-org", primary_domain="test.local",
                        country="NG", tier="core", status="active")
     session.add(org)
-    session.add(SystemSetting(setting_key="setup_complete", setting_value="1"))
     session.commit()
     assert org.id == 1, "seed organisation must receive id 1"
     from app.domain.org.structure import create_default_entity

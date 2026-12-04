@@ -53,6 +53,7 @@ class Ctx:
 
 
 def build_ctx(db: Session, user_id: int, org_id: int) -> Ctx:
+    from app.core.platform import is_platform_staff
     from app.models import Entity, Membership, Unit, User
     now = utcnow()
     rows = [m for m in db.query(Membership)
@@ -75,7 +76,7 @@ def build_ctx(db: Session, user_id: int, org_id: int) -> Ctx:
         default = unit_entity.get(min(units), default)
     return Ctx(user_id=user_id, org_id=org_id, memberships=memberships, full_entity_ids=full,
                unit_ids=units, unit_entity=unit_entity, entity_ids=entity_ids, default_entity_id=default,
-               is_platform_admin=bool(user and (user.platform_role or user.is_platform_admin)))
+               is_platform_admin=is_platform_staff(user))
 
 
 def apply_scope(db: Session, ctx: Ctx) -> None:

@@ -404,4 +404,4 @@ SafeData enforces subscription status and trial expiry at the middleware level:
 - **Organisation Status**: `active`, `trial`, or `suspended`.
 - **Enforcement**: The `SessionEnforcementMiddleware` checks subscription status on every authenticated request. Suspended organisations or expired trials are redirected to `/billing`.
 - **Enterprise Licence Keys**: Platform Admins can generate offline activation licence keys (`EnterpriseLicenceKey` model) which organisations can redeem to activate extended platform capabilities.
-- **Setup-Complete Guard**: Until the initial system configuration is completed (`setup_complete` system setting), all users are redirected to `/setup`.
+- **No web setup page**: the first Platform Owner is created from the server command line (`python -m app.cli create-platform-owner`). Platform pages require a platform role, an address at `PLATFORM_EMAIL_DOMAIN` and two-factor sign-in; Support staff are read-only.

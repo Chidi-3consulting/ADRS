@@ -119,7 +119,6 @@ Enforces multiple security policies on authenticated users:
 | **2FA Enforcement** | Required roles without 2FA → redirect to `/settings?tab=twofa` |
 | **Subscription Status** | Suspended orgs → redirect to `/billing?suspended=1` |
 | **Trial Expiry** | Expired trial → redirect to `/billing?trial_expired=1` |
-| **Setup Guard** | System not yet configured → redirect to `/setup` |
 
 ---
 

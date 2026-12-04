@@ -18,6 +18,8 @@ LEGACY_HOSTS = [h.strip().lower() for h in os.getenv("LEGACY_HOSTS", "").split("
 MAIL_DOMAIN = os.getenv("MAIL_DOMAIN", "safedata.3consult-ng.com")
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", f"support@{MAIL_DOMAIN}")
 SECURITY_EMAIL = os.getenv("SECURITY_EMAIL", "security@3consult-ng.com")
+# Platform staff (Platform Owner, Super Admin, Support) must use an address at this domain.
+PLATFORM_EMAIL_DOMAIN = os.getenv("PLATFORM_EMAIL_DOMAIN", "3consult-ng.com").strip().lower().rstrip(".")
 
 # ── Security: Secret Key (Gap 1) ──
 # The default is ONLY for local development. In production, a cryptographically
