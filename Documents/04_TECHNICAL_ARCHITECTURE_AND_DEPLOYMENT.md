@@ -233,6 +233,8 @@ All dependencies are specified in `requirements.txt`:
 | `SECRET_KEY` | *(dev default)* | Session signing key (must be random in production) |
 | `AUDIT_SIGNING_KEYS` | *(derived from SECRET_KEY)* | Audit signing keys, `k2:<secret>,k1:<older>` (first signs, all verify; at least 32 characters each) |
 | `PLATFORM_EMAIL_DOMAIN` | `3consult-ng.com` | Platform staff must use an address at this domain |
+| `SSO_MICROSOFT_CLIENT_ID` / `SSO_MICROSOFT_CLIENT_SECRET` | *(unset: not offered)* | Microsoft Entra ID app (multi-tenant, "Accounts in any organizational directory"); redirect URI `<APP_URL>/sso/microsoft/callback`. Add the optional ID-token claim `xms_edov` |
+| `SSO_GOOGLE_CLIENT_ID` / `SSO_GOOGLE_CLIENT_SECRET` | *(unset: not offered)* | Google OAuth client (web application); redirect URI `<APP_URL>/sso/google/callback` |
 | `DATABASE_URL` | `sqlite:///retention.db` | SQLAlchemy connection string |
 | `ALLOWED_HOSTS` | `*` | Comma-separated allowed hostnames (restrict in production) |
 | `TRUSTED_PROXIES` | *(empty)* | Comma-separated proxy IPs for `X-Forwarded-For` |

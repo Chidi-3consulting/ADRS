@@ -629,10 +629,15 @@ def switch_group(request: Request, organization_id: int = Form(...), db: Session
     user, org = db.get(User, session["user_id"]), db.get(Organization, organization_id)
     if org is None or org.status == "suspended":
         raise HTTPException(status_code=403, detail="That organisation is not available")
+    method = session.get("auth_method") or "password"
+    from app.domain.org.sso import password_allowed
+    if not method.startswith("sso:") and not password_allowed(db, user.id, org):
+        raise HTTPException(status_code=403, detail=f"{org.name} requires signing in with Microsoft or Google. "
+                                                    "Sign out and sign in that way.")
     if session.get("_sid"):
         revoke(db, session["_sid"])
     redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, build_session_data(user, org), request)
+    set_session(redir, build_session_data(user, org, extra={"auth_method": method}), request)
     log_audit(db, organization_id, "group_switched", "user", user.id, user.id,
               {"from_org": session["org_id"]}, request.client.host if request.client else None)
     return redir

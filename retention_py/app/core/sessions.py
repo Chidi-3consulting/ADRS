@@ -111,6 +111,14 @@ def _lookup(token: str, request) -> dict | None:
         claims = claims_for(db, user, org)
         if claims["role"] == "none" and not claims["is_platform_admin"]:
             return None  # no live membership in this group
+        if (org.sso_required and not str(data.get("auth_method") or "password").startswith("sso:")
+                and "owner" not in claims["roles"]):
+            # The organisation now requires single sign-on: a password session ends.
+            row.revoked_at = now
+            db.commit()
+            if request is not None:
+                request.state.session_expired = True
+            return None
         if (now - row.last_seen_at).total_seconds() > _TOUCH_EVERY:
             row.last_seen_at = now
             db.commit()
@@ -229,8 +237,9 @@ def prune(db, older_than_days: int = 30) -> int:
     return n
 
 
-def create_for_test(db, user, org) -> str:
+def create_for_test(db, user, org, extra: dict | None = None) -> str:
     data = claims_for(db, user, org)
+    data.update(extra or {})
     data["csrf_token"] = secrets.token_hex(32)
     data["pw_fp"] = password_fingerprint(user.password_hash)
     return _persist(db, data)

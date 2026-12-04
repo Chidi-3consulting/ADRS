@@ -8,7 +8,7 @@ import logging
 import os
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -192,9 +192,60 @@ def remove_identity(iid: int, request: Request, db: Session = Depends(get_db)):
     row = db.query(UserIdentity).filter_by(id=iid, user_id=session["user_id"]).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Not found")
+    others = db.query(UserIdentity).filter(UserIdentity.user_id == row.user_id, UserIdentity.id != row.id).count()
+    if not others and not sso.password_allowed(db, row.user_id, db.get(Organization, session["org_id"])):
+        return RedirectResponse(url="/profile?sso_error=required#signin", status_code=303)
     details = {"provider": row.provider, "email": row.email}
     db.delete(row)
     db.commit()
     log_audit(db, session["org_id"], "sso_identity_removed", "user", session["user_id"], session["user_id"],
               details, _ip(request))
     return RedirectResponse(url="/profile#signin", status_code=303)
+
+
+# ── The organisation's policy (Owners and group Administrators) ─────────────────────────
+
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+
+admin_router = APIRouter(dependencies=[Depends(tenant_context)])
+
+
+def _group_admin(ctx: Ctx) -> None:
+    if not any(r in ("owner", "admin") and st == "group" for r, st, _ in ctx.memberships):
+        raise HTTPException(status_code=403, detail="Only the group's Owners and Administrators can change this")
+
+
+@admin_router.get("/settings/sso", response_class=HTMLResponse)
+def view_sso_settings(request: Request, db: Session = Depends(get_db),
+                      ctx: Ctx = Depends(require("settings.manage"))):
+    _group_admin(ctx)
+    session = get_session(request)
+    org = db.get(Organization, ctx.org_id)
+    return templates.TemplateResponse(request=request, name="sso_settings.html", context={
+        "page_title": "Single sign-on", "active_nav": "sso",
+        "user_name": session["user_name"], "user_role": session["role"], "org_name": session["org_name"],
+        "org_status": session["org_status"], "org_domain": session["org_domain"], "law_label": "",
+        "org": org, "tenant_text": "\n".join(org.entra_tenant_ids or []),
+        "providers": oidc.enabled_providers(), "app_url": APP_URL,
+    })
+
+
+@admin_router.post("/settings/sso")
+def save_sso_settings(request: Request, entra_tenant_ids: str = Form(""), sso_required: str = Form(""),
+                      db: Session = Depends(get_db), ctx: Ctx = Depends(require("settings.manage"))):
+    _group_admin(ctx)
+    raw = [t.strip().lower() for t in entra_tenant_ids.replace(",", "\n").splitlines() if t.strip()]
+    if any(not oidc.is_guid(t) or t == oidc.CONSUMER_TENANT for t in raw):
+        return RedirectResponse(url="/settings/sso?error=invalid_tenant", status_code=303)
+    required = sso_required in ("1", "on", "true")
+    if required and not oidc.enabled_providers():
+        return RedirectResponse(url="/settings/sso?error=no_providers", status_code=303)
+    org = db.get(Organization, ctx.org_id)
+    before = {"entra_tenant_ids": org.entra_tenant_ids or [], "sso_required": bool(org.sso_required)}
+    org.entra_tenant_ids = list(dict.fromkeys(raw)) or None
+    org.sso_required = required
+    db.commit()
+    log_audit(db, ctx.org_id, "sso_settings_changed", "organization", ctx.org_id, ctx.user_id,
+              {"before": before, "after": {"entra_tenant_ids": org.entra_tenant_ids or [],
+                                           "sso_required": required}}, _ip(request))
+    return RedirectResponse(url="/settings/sso?saved=1", status_code=303)

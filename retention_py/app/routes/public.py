@@ -137,6 +137,18 @@ def handle_login(
             "flash_error": "Invalid email credentials or inactive account."
         })
 
+    # The organisation may require Microsoft / Google sign-in (Owners keep their password).
+    from app.domain.org.sso import password_allowed
+    home = db.query(Organization).filter(Organization.id == user.organization_id).first()
+    if not password_allowed(db, user.id, home):
+        log_audit(db, home.id, "login_refused_sso_required", "user", user.id, None, {"email": email}, ip)
+        return templates.TemplateResponse(request=request, name="login.html", context={
+            "page_title": "Sign In | SafeData",
+            "wl_name": "SafeData",
+            "wl_footer": "3Consulting Limited",
+            "flash_error": f"{home.name} requires signing in with Microsoft or Google. Use a button below."
+        })
+
     # Record successful attempt
     record_login_attempt(db, email, ip, success=True)
 

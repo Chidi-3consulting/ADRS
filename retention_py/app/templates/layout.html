@@ -134,6 +134,11 @@
         Domains
       </a>
       {% endif %}
+      {% if can('settings.manage') %}
+      <a href="/settings/sso" class="{{ 'active' if active_nav == 'sso' else '' }}">
+        Single sign-on
+      </a>
+      {% endif %}
       {% if can('retention.run') %}
       <a href="/admin/retention" class="{{ 'active' if active_nav == 'admin_retention' else '' }}">
         Retention run

@@ -199,6 +199,7 @@ app.include_router(ropa.router)
 app.include_router(structure.router)
 app.include_router(team.router)
 app.include_router(sso.router)
+app.include_router(sso.admin_router)
 app.include_router(api_v1.router, prefix="/api/v1")
 
 

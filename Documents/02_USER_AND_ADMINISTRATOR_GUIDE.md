@@ -71,6 +71,18 @@ account turns on two-factor sign-in. Other commands:
    administrator can grant roles only inside their company, and the last Owner cannot be removed.
    Admins no longer create accounts with a password they choose.
 
+### 2.4a Single sign-on (Microsoft and Google)
+- When SafeData support has turned it on, the sign-in page shows **Sign in with Microsoft** and
+  **Sign in with Google**, and invitations can be accepted the same way.
+- Accounts are still created only by invitation. A first Microsoft or Google sign-in is matched to
+  an existing account by email only when the provider vouches for the address (Google: verified
+  email; Microsoft: verified domain owner, or the organisation registered its Entra tenant).
+  Otherwise sign in with your password once and use **Profile → Sign-in methods → Connect**.
+- **Single sign-on page** (Owners and group Administrators): register your Entra tenant ID(s) and
+  optionally **Require single sign-on**. Members can then no longer use a password and existing
+  password sessions end; Owners keep their password so the organisation cannot be locked out.
+- Two-factor sign-in, when turned on for an account, is still asked for after Microsoft or Google.
+
 ### 2.5 Password Policy
 - Minimum **10 characters**.
 - Must include **both letters and numbers**.

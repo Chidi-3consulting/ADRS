@@ -72,3 +72,12 @@ def user_for_sign_in(db: Session, ident: Identity) -> tuple[User | None, str | N
         return None, "not_vouched"
     link(db, user, ident)
     return user, None
+
+
+def password_allowed(db: Session, user_id: int, org: Organization | None) -> bool:
+    """With single sign-on required, only the organisation's Owners may use a password (so a
+    provider outage or a misconfiguration cannot lock everyone out)."""
+    if org is None or not org.sso_required:
+        return True
+    from app.core.sessions import live_roles
+    return "owner" in live_roles(db, user_id, org.id)
