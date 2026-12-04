@@ -27,6 +27,18 @@
     {% if org_name %}
     <div class="org-context">
       <div class="org-context-name">{{ org_name }}</div>
+      {% if my_groups %}
+      <form method="post" action="/context/switch" class="d-flex gap-1 mt-1 mb-1">
+        {{ csrf_field | safe }}
+        <label class="visually-hidden" for="group-switch">Switch organisation</label>
+        <select id="group-switch" name="organization_id" class="form-select form-select-sm">
+          {% for gid, gname in my_groups %}
+          <option value="{{ gid }}" {{ 'selected' if gid == current_org_id }}>{{ gname }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-sm btn-outline-light" title="Switch organisation">Go</button>
+      </form>
+      {% endif %}
       <div class="org-context-meta">
         <span class="badge bg-{{ 'success' if org_status == 'active' else 'warning text-dark' }} badge-sm">{{ org_status | capitalize }}</span>
         {% if trial_days is not none %}
@@ -57,43 +69,45 @@
     <a href="/records" class="{{ 'active' if active_nav == 'records' else '' }}">
       Data collection
     </a>
+    {% if can('records.import') %}
     <a href="/import" class="{{ 'active' if active_nav == 'import' else '' }}">
       CSV import
     </a>
-    {% if user_role in ['admin', 'dpo'] %}
+    {% endif %}
+    {% if can('attachments.view') %}
     <a href="/attachments" class="{{ 'active' if active_nav == 'attachments' else '' }}">
       Evidence files
     </a>
     {% endif %}
 
-    {% if user_role in ['admin', 'dpo'] %}
+    {% if can('reports.view') or can('recalculations.manage') or can('audit.view') %}
       <div class="nav-group-label">Compliance</div>
+      {% if can('reports.view') %}
       <a href="/reports" class="{{ 'active' if active_nav == 'reports' else '' }}">
         Reports
       </a>
+      {% endif %}
+      {% if can('recalculations.manage') %}
       <a href="/recalculations" class="{{ 'active' if active_nav == 'recalculations' else '' }}">
         Recalculations
       </a>
+      {% endif %}
+      {% if can('audit.view') %}
       <a href="/audit" class="{{ 'active' if active_nav == 'audit' else '' }}">
         Audit ledger
       </a>
-      <a href="/notifications" class="{{ 'active' if active_nav == 'notifications' else '' }}">
-        Notifications
-        {% if unread_notifications_count is defined and unread_notifications_count > 0 %}
-          <span class="badge bg-danger rounded-pill float-end">{{ unread_notifications_count }}</span>
-        {% endif %}
-      </a>
+      {% endif %}
     {% else %}
       <div class="nav-group-label">Notifications</div>
+    {% endif %}
       <a href="/notifications" class="{{ 'active' if active_nav == 'notifications' else '' }}">
         Notifications
         {% if unread_notifications_count is defined and unread_notifications_count > 0 %}
           <span class="badge bg-danger rounded-pill float-end">{{ unread_notifications_count }}</span>
         {% endif %}
       </a>
-    {% endif %}
 
-    {% if user_role == 'admin' %}
+    {% if can('integrations.manage') %}
       <div class="nav-group-label">Integrations</div>
       <a href="/integrations" class="{{ 'active' if active_nav == 'integrations' else '' }}">
         Integrations
@@ -101,32 +115,54 @@
       <a href="/help#ch8" class="{{ 'active' if active_nav == 'help' else '' }}">
         API guide
       </a>
+    {% endif %}
 
+    {% if can('users.manage') or can('settings.manage') or can('billing.manage') %}
       <div class="nav-group-label">Administration</div>
+      {% if can('users.manage') %}
       <a href="/users" class="{{ 'active' if active_nav == 'users' else '' }}">
         Team
       </a>
+      {% endif %}
+      {% if can('structure.manage') %}
+      <a href="/structure" class="{{ 'active' if active_nav == 'structure' else '' }}">
+        Companies and departments
+      </a>
+      {% endif %}
+      {% if can('domains.manage') %}
+      <a href="/domains" class="{{ 'active' if active_nav == 'domains' else '' }}">
+        Domains
+      </a>
+      {% endif %}
+      {% if can('settings.manage') %}
+      <a href="/settings/sso" class="{{ 'active' if active_nav == 'sso' else '' }}">
+        Single sign-on
+      </a>
+      {% endif %}
+      {% if can('retention.run') %}
       <a href="/admin/retention" class="{{ 'active' if active_nav == 'admin_retention' else '' }}">
         Retention run
       </a>
       <a href="/admin/consent" class="{{ 'active' if active_nav == 'admin_consent' else '' }}">
         Consent management
       </a>
+      {% endif %}
+      {% if can('settings.manage') %}
       <a href="/settings" class="{{ 'active' if active_nav == 'settings' else '' }}">
         Settings
       </a>
+      {% endif %}
+      {% if can('billing.manage') %}
       <a href="/billing" class="{{ 'active' if active_nav == 'billing' else '' }}">
         Billing
       </a>
-      <a href="/help" class="{{ 'active' if active_nav == 'help' else '' }}">
-        Help
-      </a>
+      {% endif %}
     {% else %}
       <div class="nav-group-label">Help</div>
+    {% endif %}
       <a href="/help" class="{{ 'active' if active_nav == 'help' else '' }}">
         Help
       </a>
-    {% endif %}
 
     {% if is_platform_admin %}
       <div class="nav-group-label" style="color: var(--sd-warning);">Platform</div>
@@ -140,7 +176,7 @@
         <div class="sidebar-user-avatar">{{ user_name[0] | upper if user_name else 'U' }}</div>
         <div>
           <div class="text-white" style="font-size: var(--sd-text-sm); font-weight: 600;">{{ user_name }}</div>
-          <span class="badge bg-secondary badge-sm" style="font-size:0.6rem;">{{ user_role | replace('_',' ') | capitalize }}</span>
+          <span class="badge bg-secondary badge-sm" style="font-size:0.6rem;">{{ role_label or (user_role | replace('_',' ') | capitalize) }}</span>
         </div>
       </div>
       <div class="d-flex gap-3 mt-3" style="font-size: var(--sd-text-xs);">
@@ -160,7 +196,7 @@
         <div>
           <div class="topbar-title">{{ page_title }}</div>
           {% if org_name %}
-            <div class="topbar-subtitle">{{ org_name }} · {{ user_name }} · {{ user_role | replace('_',' ') | capitalize }}</div>
+            <div class="topbar-subtitle">{{ org_name }} · {{ user_name }} · {{ role_label or (user_role | replace('_',' ') | capitalize) }}</div>
           {% endif %}
         </div>
       </div>
@@ -186,6 +222,12 @@
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
           {{ flash_error }}
           <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+      {% endif %}
+      {% if billing_state == 'past_due' %}
+        <div class="alert alert-warning" role="status">
+          This organisation's payment is overdue. Everything keeps working for now;
+          {% if can('billing.manage') %}<a href="/billing" class="alert-link">update the payment on the billing page</a>.{% else %}please let an Owner know.{% endif %}
         </div>
       {% endif %}
 

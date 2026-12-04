@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 720px;">
+  <div class="card shadow-sm border-0 rounded-4 bg-white">
+    <div class="card-body p-4 p-md-5">
+      <h1 class="h4 fw-bold text-dark mb-3">
+        {{ "This organisation's subscription has been cancelled" if cancelled else "This organisation's free trial has ended" }}
+      </h1>
+      <p>Until an Owner {{ "renews the subscription" if cancelled else "chooses a plan" }}, SafeData is read-only for {{ org_name }}. Your records are kept, and you can still take your data out.</p>
+
+      <h2 class="h6 fw-bold mt-4">Ask an Owner</h2>
+      {% if owners %}
+      <ul class="list-unstyled mb-0">
+        {% for o in owners %}
+        <li>{{ o.name }} &middot; <a href="mailto:{{ o.email }}">{{ o.email }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-muted mb-0">No Owner is set for this organisation. Contact SafeData support.</p>
+      {% endif %}
+
+      <h2 class="h6 fw-bold mt-4">What you can still do</h2>
+      <ul class="mb-0">
+        {% if can('reports.view') %}<li><a href="/reports">Reports</a></li>{% endif %}
+        {% if can('records.export') %}<li><a href="/records/export">Export records (CSV)</a></li>{% endif %}
+        {% if can('attachments.view') %}<li><a href="/attachments">Evidence files</a></li>{% endif %}
+        <li><a href="/profile">Your profile</a></li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -103,6 +103,60 @@
           </dl>
         </div>
       </div>
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="signin">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h6 fw-bold text-dark mb-0">Sign-in methods</h2>
+        </div>
+        <div class="card-body px-4 pb-4">
+          {% if request.query_params.get('sso_error') == 'already' %}
+            <div class="alert alert-danger small">That account is already connected to another SafeData user.</div>
+          {% elif request.query_params.get('sso_error') == 'required' %}
+            <div class="alert alert-danger small">Your organisation requires single sign-on, so keep at least one connected account.</div>
+          {% elif request.query_params.get('linked') %}
+            <div class="alert alert-success small">Connected. You can now sign in with it.</div>
+          {% endif %}
+          <p class="small text-muted">Your password always works{% if identities %}, and so do these accounts{% endif %}.</p>
+          {% for i in identities %}
+          <div class="d-flex justify-content-between align-items-center border rounded-3 px-3 py-2 mb-2 small">
+            <span><strong>{{ 'Microsoft' if i.provider == 'microsoft' else 'Google' }}</strong> &middot; {{ i.email }}</span>
+            <form method="post" action="/profile/identities/{{ i.id }}/remove" class="d-inline">
+              {{ csrf_field | safe }}
+              <button class="btn btn-outline-secondary btn-sm py-0">Disconnect</button>
+            </form>
+          </div>
+          {% endfor %}
+          {% for name, label in sso_providers %}
+          <a href="/sso/{{ name }}/start?purpose=link" class="btn btn-outline-primary btn-sm me-2 mt-1">Connect {{ label }}</a>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="devices">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h6 fw-bold text-dark mb-0">Signed-in devices</h2>
+        </div>
+        <div class="card-body p-4">
+          {% if request.query_params.get('sessions_revoked') %}
+          <div class="alert alert-success small py-2">Every other device has been signed out.</div>
+          {% endif %}
+          <ul class="list-unstyled small mb-3">
+            {% for s in active_sessions %}
+            <li class="mb-2 pb-2 border-bottom">
+              <div class="fw-semibold text-dark text-truncate" title="{{ s.user_agent or '' }}">{{ (s.user_agent or 'Unknown browser')[:60] }}
+                {% if s.id == current_sid %}<span class="badge bg-success ms-1">This device</span>{% endif %}</div>
+              <div class="text-muted font-mono">{{ s.ip_address or 'unknown IP' }} &middot; last active {{ s.last_seen_at.strftime('%d %b %Y %H:%M UTC') }}</div>
+            </li>
+            {% else %}
+            <li class="text-muted">Only this device.</li>
+            {% endfor %}
+          </ul>
+          {% if active_sessions|length > 1 %}
+          <form method="post" action="/profile/sessions/revoke-others">
+            {{ csrf_field | safe }}
+            <button type="submit" class="btn btn-outline-danger btn-sm">Sign out every other device</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
     </div>
   </div>
 </div>

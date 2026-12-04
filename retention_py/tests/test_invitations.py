@@ -50,7 +50,7 @@ def test_revoke_invitation(db, auth_user):
         organization_id=1,
         email="revoke@test.com",
         name="Revoke User",
-        role="dpo",
+        role="privacy_officer",
         invited_by=auth_user.id,
         token_hash="revokehash",
         expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=7),

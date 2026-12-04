@@ -20,7 +20,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 def _ctx(session, labels, extra: dict = {}):
     base = {
@@ -37,7 +38,7 @@ def _ctx(session, labels, extra: dict = {}):
     return base
 
 @router.get("/import", response_class=HTMLResponse)
-def view_import_page(request: Request, db: Session = Depends(get_db)):
+def view_import_page(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("records.import"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -57,7 +58,8 @@ def view_import_page(request: Request, db: Session = Depends(get_db)):
 async def handle_csv_import(
     request: Request,
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.import")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -86,7 +88,18 @@ async def handle_csv_import(
     error_report = []
 
     # Map category names to IDs for fast lookup
-    cat_map = {c.name.lower(): c.id for c in db.query(DataCategory).filter(DataCategory.organization_id == org_id, DataCategory.deleted_at == None).all()}
+    # Only categories this person can see (their group, and their companies/departments).
+    visible = db.query(DataCategory).filter(DataCategory.organization_id == org_id, DataCategory.deleted_at == None).all()
+    visible_ids = {c.id for c in visible}
+    by_name: dict = {}
+    for c in visible:
+        by_name.setdefault(c.name.lower(), []).append(c.id)
+    # A department member's records go to their department when its company owns the category.
+    unit = None
+    if len(ctx.unit_ids) == 1:
+        from app.models import Unit
+        unit = db.get(Unit, next(iter(ctx.unit_ids)))
+    cat_entity = {c.id: c.entity_id for c in visible}
 
     for line_num, row in enumerate(reader, start=2):
         total_rows += 1
@@ -101,12 +114,20 @@ async def handle_csv_import(
             error_report.append({"line": line_num, "error": "Missing record_reference"})
             continue
 
-        cat_id = cat_map.get(cat_name.strip().lower())
+        matches = by_name.get(cat_name.strip().lower(), [])
+        cat_id = matches[0] if len(matches) == 1 else None
+        if len(matches) > 1:
+            error_rows += 1
+            error_report.append({"line": line_num, "ref": ref, "error": f"More than one company has a category "
+                                 f"called '{cat_name}'. Use the category's number instead."})
+            continue
         if not cat_id:
-            # Try parsing cat_name as integer ID
+            # Try parsing cat_name as a category number (only one this person can see)
             try:
                 cat_id = int(cat_name.strip())
             except ValueError:
+                cat_id = None
+            if cat_id not in visible_ids:
                 cat_id = None
 
         if not cat_id:
@@ -137,7 +158,8 @@ async def handle_csv_import(
             collection_date=coll_date,
             status="active",
             notes=notes.strip() if notes else None,
-            created_by=user_id
+            created_by=user_id,
+            unit_id=unit.id if unit is not None and unit.entity_id == cat_entity.get(cat_id) else None,
         )
         calculate_retention_end_date(db, new_rec)
         db.add(new_rec)
@@ -154,7 +176,8 @@ async def handle_csv_import(
         imported_rows=imported_rows,
         skipped_rows=skipped_rows,
         error_rows=error_rows,
-        status="imported" if imported_rows > 0 else ("failed" if error_rows > 0 else "completed"),
+        # "validated": every row was checked and nothing new needed importing (empty file or all duplicates)
+        status="imported" if imported_rows > 0 else ("failed" if error_rows > 0 else "validated"),
         error_report=error_report,
         completed_at=datetime.utcnow()
     )
@@ -183,7 +206,7 @@ async def handle_csv_import(
     }))
 
 @router.get("/import/sample")
-def download_sample_csv():
+def download_sample_csv(ctx: Ctx = Depends(require("records.import"))):
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["record_reference", "category_name", "collection_date", "data_subject_type", "notes"])

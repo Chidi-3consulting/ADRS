@@ -20,10 +20,11 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 @router.get("/dashboard", response_class=HTMLResponse)
-def view_dashboard(request: Request, db: Session = Depends(get_db)):
+def view_dashboard(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("dashboard.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -72,7 +73,7 @@ def view_dashboard(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/help", response_class=HTMLResponse)
-def view_help(request: Request, db: Session = Depends(get_db)):
+def view_help(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("dashboard.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)

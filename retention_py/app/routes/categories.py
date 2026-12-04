@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.database import get_db
-from app.models import DataCategory, CategoryRetentionRule, DataRecord, User
+from app.models import Entity, DataCategory, CategoryRetentionRule, DataRecord, User
 from app.auth import get_session
 from app.core.notices import NOTICE_STAGE_CHOICES, format_stages, parse_stages
 from app.engine import notice_stages_for
@@ -23,7 +23,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 MANAGERS = ("admin", "dpo")
 LEGAL_BASES = ("legal_obligation", "contract", "consent", "legitimate_interest", "vital_interest", "public_task")
@@ -37,7 +38,7 @@ APPROVALS = ("auto_disposal", "single_approval", "dual_approval")
 
 def _manager(session) -> bool:
     """Categories set when records are deleted, so only admins and DPOs may change them."""
-    return bool(session) and "user_id" in session and session.get("role") in MANAGERS
+    return bool(session) and "user_id" in session  # the route guard checks categories.manage
 
 
 def _category_input_error(name, legal_basis, disposal_trigger, retention_period_days, disposal_method,
@@ -68,7 +69,7 @@ def _category_notice_stages(notice_override, picked):
     return format_stages(stages), None
 
 @router.get("/categories", response_class=HTMLResponse)
-def list_categories(request: Request, db: Session = Depends(get_db)):
+def list_categories(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("categories.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -95,7 +96,7 @@ def list_categories(request: Request, db: Session = Depends(get_db)):
     })
 
 @router.get("/categories/view/{id}", response_class=HTMLResponse)
-def view_category_details(id: int, request: Request, db: Session = Depends(get_db)):
+def view_category_details(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("categories.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -162,7 +163,7 @@ def view_category_details(id: int, request: Request, db: Session = Depends(get_d
     })
 
 @router.get("/categories/create", response_class=HTMLResponse)
-def view_create_category(request: Request, db: Session = Depends(get_db)):
+def view_create_category(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("categories.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -183,6 +184,8 @@ def view_create_category(request: Request, db: Session = Depends(get_db)):
         "law_label": labels["law"],
         "notice_stage_choices": NOTICE_STAGE_CHOICES,
         "org_notice_stages": notice_stages_for(db, session["org_id"]),
+        "entity_choices": [db.get(Entity, e) for e in ctx.writable_entities("categories.manage")],
+        "default_entity_id": ctx.default_entity_id,
     })
 
 @router.post("/categories/create")
@@ -207,7 +210,9 @@ def handle_create_category(
     requires_dual_approval: Optional[str] = Form(None),
     notice_override: Optional[str] = Form(None),
     notice_stages: List[str] = Form([]),
-    db: Session = Depends(get_db)
+    entity_id: int = Form(0),
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("categories.manage")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -216,7 +221,11 @@ def handle_create_category(
         raise HTTPException(status_code=403, detail="Only administrators and DPOs can change categories.")
 
     org_id = session["org_id"]
-    country = session.get("country", "OTHER")
+    eid = entity_id or ctx.default_entity_id
+    if eid not in ctx.entity_ids or not ctx.can("categories.manage", entity_id=eid):
+        raise HTTPException(status_code=403, detail="You cannot add categories to that company.")
+    entity = db.get(Entity, eid)
+    country = entity.country if entity is not None else session.get("country", "OTHER")
     _err = _category_input_error(name, legal_basis, disposal_trigger, retention_period_days, disposal_method,
                                  review_frequency, processing_role, data_classification, approval_type)
     if _err:
@@ -240,6 +249,7 @@ def handle_create_category(
 
     new_cat = DataCategory(
         organization_id=org_id,
+        entity_id=eid,
         name=name,
         description=description,
         retention_reason=retention_reason,
@@ -269,7 +279,7 @@ def handle_create_category(
     return RedirectResponse(url="/categories", status_code=303)
 
 @router.get("/categories/edit/{id}", response_class=HTMLResponse)
-def view_edit_category(id: int, request: Request, db: Session = Depends(get_db)):
+def view_edit_category(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("categories.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -327,7 +337,8 @@ def handle_edit_category(
     requires_dual_approval: Optional[str] = Form(None),
     notice_override: Optional[str] = Form(None),
     notice_stages: List[str] = Form([]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("categories.manage")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -391,9 +402,9 @@ def handle_edit_category(
     return RedirectResponse(url=f"/categories/view/{id}", status_code=303)
 
 @router.post("/categories/delete/{id}")
-def handle_delete_category(id: int, request: Request, db: Session = Depends(get_db)):
+def handle_delete_category(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("categories.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -424,7 +435,7 @@ def handle_delete_category(id: int, request: Request, db: Session = Depends(get_
     return RedirectResponse(url="/categories", status_code=303)
 
 @router.get("/categories/export")
-def export_categories_csv(request: Request, db: Session = Depends(get_db)):
+def export_categories_csv(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("categories.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)

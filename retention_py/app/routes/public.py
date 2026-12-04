@@ -137,17 +137,29 @@ def handle_login(
             "flash_error": "Invalid email credentials or inactive account."
         })
 
+    # The organisation may require Microsoft / Google sign-in (Owners keep their password).
+    from app.domain.org.sso import password_allowed
+    home = db.query(Organization).filter(Organization.id == user.organization_id).first()
+    if not password_allowed(db, user.id, home):
+        log_audit(db, home.id, "login_refused_sso_required", "user", user.id, None, {"email": email}, ip)
+        return templates.TemplateResponse(request=request, name="login.html", context={
+            "page_title": "Sign In | SafeData",
+            "wl_name": "SafeData",
+            "wl_footer": "3Consulting Limited",
+            "flash_error": f"{home.name} requires signing in with Microsoft or Google. Use a button below."
+        })
+
     # Record successful attempt
     record_login_attempt(db, email, ip, success=True)
 
     # Check 2FA
     if user.twofa_enabled:
         redir = RedirectResponse(url="/login/2fa", status_code=303)
-        set_session(redir, {"2fa_pending_user": user.id})
+        set_session(redir, {"2fa_pending_user": user.id, "auth_method": "password"})
         return redir
 
     org = db.query(Organization).filter(Organization.id == user.organization_id).first()
-    session_data = build_session_data(user, org)
+    session_data = build_session_data(user, org, extra={"auth_method": "password"})
 
     # Gap 10: Regenerate CSRF token on login to prevent session fixation
     import secrets as _secrets
@@ -159,7 +171,7 @@ def handle_login(
     log_audit(db, org.id, "login_success", "user", user.id, user.id, {"email": email, "role": user.role}, ip)
 
     redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, session_data)
+    set_session(redir, session_data, request)
     return redir
 
 
@@ -222,7 +234,8 @@ def handle_2fa(
 
     if ok:
         org = db.query(Organization).filter(Organization.id == user.organization_id).first()
-        session_data = build_session_data(user, org)
+        method = session.get("auth_method", "password")
+        session_data = build_session_data(user, org, extra={"auth_method": method})
 
         # Gap 10: Regenerate CSRF token on 2FA login
         import secrets as _secrets
@@ -232,10 +245,10 @@ def handle_2fa(
         db.commit()
 
         ip = request.client.host if request.client else "127.0.0.1"
-        log_audit(db, org.id, "2fa_login_success", "user", user.id, user.id, {"email": user.email}, ip)
+        log_audit(db, org.id, "2fa_login_success", "user", user.id, user.id, {"email": user.email, "method": method}, ip)
 
         redir = RedirectResponse(url="/dashboard", status_code=303)
-        set_session(redir, session_data)
+        set_session(redir, session_data, request)
         return redir
 
     record_login_attempt(db, user.email, ip, success=False)
@@ -480,12 +493,13 @@ def handle_register(
         )
 
     # ── Uniqueness checks ──
-    domain_exists = db.query(Organization).filter(Organization.primary_domain == domain).first()
-    email_exists = db.query(User).filter(User.email == email).first()
-
-    if domain_exists:
-        return _error("This domain is already registered on SafeData.")
-    if email_exists:
+    # Only a domain some organisation has *proved* it owns blocks a sign-up; an unverified
+    # earlier sign-up never locks the real company out.
+    from app.domain.org.domains import verified_owner
+    if verified_owner(db, domain) is not None:
+        return _error(f"An organisation using {domain} already uses SafeData. "
+                      "Ask your SafeData administrator to invite you.")
+    if db.query(User).filter(User.email == email).first():
         return _error("This email address is already registered.")
 
     # ── Create organisation ──
@@ -493,7 +507,7 @@ def handle_register(
     is_3consult = is_free_tier_domain(domain)
     org = Organization(
         name=org_name,
-        slug=re.sub(r'[^a-z0-9]+', '-', org_name.lower()).strip('-')[:50],
+        slug=_unique_slug(db, org_name),
         primary_domain=domain,
         country=country,
         tier="enterprise" if is_3consult else "core",
@@ -504,6 +518,8 @@ def handle_register(
     db.add(org)
     db.commit()
     db.refresh(org)
+    from app.domain.org.structure import create_default_entity
+    create_default_entity(db, org)
 
     provision_org_categories(db, org.id, country)
 
@@ -515,11 +531,13 @@ def handle_register(
         password_hash=pwd,
         role="admin",
         is_active=True,
-        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None)
+        email_verified_at=None,  # confirmed by the emailed link before anything else opens
     )
     db.add(user)
     db.commit()
     db.refresh(user)
+    from app.domain.org.memberships import grant
+    grant(db, user.id, org.id, "owner")
 
     ip = request.client.host if request.client else "127.0.0.1"
     record_login_attempt(db, email, ip, success=True)
@@ -528,36 +546,63 @@ def handle_register(
     # Gap 3: Record initial password in history
     record_password_history(db, user.id, pwd)
 
-    # ── Automatic welcome email (sent by 3Consulting's platform SMTP) ──
-    # Runs in a background thread so it never delays the redirect.
-    def _send_welcome(to: str, name: str, org: str, country: str):
-        from app.helpers import send_system_email
-        from app.helpers import email_layout
-        body = (
-            f"<p>Hello {_escape_html(name)},</p>"
-            f"<p>Your organisation {_escape_html(org)} is registered on SafeData.</p>"
-            "<ol><li>Sign in and review your data categories.</li>"
-            "<li>Add your team under Team and role access.</li>"
-            "<li>Connect your forms so records arrive on their own, or import a CSV.</li></ol>"
-            "<p>Your 14 day free trial has started. Reply to this email if you need help.</p>"
-            f'<p><a href="{_escape_html(APP_URL)}">{_escape_html(APP_HOST)}</a></p>'
-        )
-        html = email_layout("Welcome to SafeData", body)
-        send_system_email(None, to, f"Welcome to SafeData, {org[:80]}", html)
-
-    import threading
-    threading.Thread(
-        target=_send_welcome,
-        args=(email, user_name, org_name, country),
-        daemon=True
-    ).start()
+    # Confirm the address first; the welcome email follows the confirmation.
+    _send_verification(db, user)
 
     session_data = build_session_data(user, org)
 
-    redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, session_data)
+    redir = RedirectResponse(url="/verify_email", status_code=303)
+    set_session(redir, session_data, request)
     return redir
 
+
+def _unique_slug(db: Session, name: str) -> str:
+    import re as _re
+    base = _re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:44] or "org"
+    slug, n = base, 1
+    while db.query(Organization.id).filter(Organization.slug == slug).first() is not None:
+        n += 1
+        slug = f"{base}-{n}"
+    return slug
+
+
+def _send_verification(db: Session, user) -> None:
+    from app.auth import issue_email_verification_token
+    from app.helpers import email_verification, send_system_email
+    raw_token = issue_email_verification_token(db, user.id)
+    if raw_token:
+        subject, html = email_verification(user.name, f"{APP_URL}/verify_email?token={raw_token}")
+        send_system_email(db, user.email, subject, html)
+
+
+def _send_welcome(to: str, name: str, org: str) -> None:
+    from app.helpers import email_layout, send_system_email
+    body = (
+        f"<p>Hello {_escape_html(name)},</p>"
+        f"<p>Your organisation {_escape_html(org)} is registered on SafeData.</p>"
+        "<ol><li>Sign in and review your data categories.</li>"
+        "<li>Add your team under Team and role access.</li>"
+        "<li>Connect your forms so records arrive on their own, or import a CSV.</li></ol>"
+        "<p>Your 14 day free trial has started. Reply to this email if you need help.</p>"
+        f'<p><a href="{_escape_html(APP_URL)}">{_escape_html(APP_HOST)}</a></p>'
+    )
+    send_system_email(None, to, f"Welcome to SafeData, {org[:80]}", email_layout("Welcome to SafeData", body))
+
+
+@router.get("/domains/verify", response_class=HTMLResponse)
+def confirm_domain_by_email(request: Request, token: str = "", db: Session = Depends(get_db)):
+    """The link mailed to admin@/postmaster@ a claimed domain. Works without signing in."""
+    from app.domain.org.domains import verify_email_token as verify_domain_token
+    row = verify_domain_token(db, token)
+    if row is not None:
+        log_audit(db, row.organization_id, "domain_verified", "entity_domain", row.id, None,
+                  {"domain": row.domain, "method": "email"}, request.client.host if request.client else None)
+    msg = (f"Thank you. {row.domain} is now verified for its organisation on SafeData." if row is not None
+           else "This link is not valid any more. Ask your SafeData administrator to send a new one.")
+    return HTMLResponse(f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Domain confirmation</title></head>"
+                        f"<body style=\"font-family:Arial,sans-serif;max-width:560px;margin:4rem auto;padding:0 1rem\">"
+                        f"<h1 style=\"font-size:1.3rem\">Domain confirmation</h1><p>{_escape_html(msg)}</p></body></html>",
+                        status_code=200 if row is not None else 400)
 
 
 @router.get("/logout")
@@ -566,6 +611,9 @@ def handle_logout(request: Request, response: Response, db: Session = Depends(ge
     if session and "user_id" in session:
         ip = request.client.host if request.client else "127.0.0.1"
         log_audit(db, session.get("org_id", 1), "user_logout", "user", session["user_id"], session["user_id"], {"name": session.get("user_name")}, ip)
+        if session.get("_sid"):
+            from app.core.sessions import revoke
+            revoke(db, session["_sid"])
     redir = RedirectResponse(url="/", status_code=303)
     clear_session(redir)
     return redir
@@ -581,8 +629,23 @@ def view_verify_email(request: Request, token: str = "", db: Session = Depends(g
 
     # If token provided, verify it immediately
     if token:
+        import hashlib as _hashlib
         from app.auth import verify_email_token
+        from app.models import Membership, PasswordReset
+        pending = db.query(PasswordReset).filter(
+            PasswordReset.token_hash == "ev_" + _hashlib.sha256(token.encode("utf-8")).hexdigest(),
+            PasswordReset.used == False,  # noqa: E712
+        ).first()
         success = verify_email_token(db, token)
+        if success and pending is not None:
+            # Whoever started a new organisation gets the welcome email once their address is confirmed.
+            u = db.query(User).filter(User.email == pending.email).first()
+            if u is not None and db.query(Membership).filter_by(
+                    user_id=u.id, organization_id=u.organization_id, role="owner").first() is not None:
+                org_row = db.get(Organization, u.organization_id)
+                import threading
+                threading.Thread(target=_send_welcome, args=(u.email, u.name, org_row.name if org_row else ""),
+                                 daemon=True).start()
         return templates.TemplateResponse(request=request, name="verify_email.html", context={
             "page_title": "Email Verification | SafeData",
             "wl_name": "SafeData",
@@ -622,120 +685,3 @@ def resend_verification(request: Request, db: Session = Depends(get_db)):
             send_system_email(db, user.email, subject, html)
 
     return RedirectResponse(url="/verify_email?resent=1", status_code=303)
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-#   Setup Wizard (Gap 3
-# ═══════════════════════════════════════════════════════════════════════════
-
-@router.get("/setup", response_class=HTMLResponse)
-def view_setup(request: Request, db: Session = Depends(get_db)):
-    from app.auth import setup_is_complete
-
-    if setup_is_complete(db):
-        session = get_session(request)
-        if session and "user_id" in session:
-            return RedirectResponse(url="/dashboard", status_code=303)
-        return RedirectResponse(url="/login", status_code=303)
-
-    return templates.TemplateResponse(request=request, name="setup.html", context={
-        "page_title": "Initial Setup | SafeData",
-        "wl_name": "SafeData",
-        "wl_footer": "3Consulting Limited",
-        "error": None,
-    })
-
-
-@router.post("/setup", response_class=HTMLResponse)
-def handle_setup(
-    request: Request,
-    org_name: str = Form(""),
-    name: str = Form(""),
-    email: str = Form(""),
-    password: str = Form(""),
-    password_confirm: str = Form(""),
-    import_categories: str = Form(""),
-    db: Session = Depends(get_db),
-):
-    from app.auth import setup_is_complete
-    from app.models import SystemSetting
-
-    if setup_is_complete(db):
-        return RedirectResponse(url="/login", status_code=303)
-
-    error = None
-    org_name = org_name.strip()
-    name = name.strip()
-    email = email.strip().lower()
-
-    if not org_name or not name or not email:
-        error = "Organisation name, your name, and email are required."
-    elif "@" not in email or "." not in email:
-        error = "A valid email address is required."
-    else:
-        pw_err = password_policy_error(password)
-        if pw_err:
-            error = pw_err
-        elif password != password_confirm:
-            error = "Passwords do not match."
-        else:
-            existing = db.query(User).filter(User.email == email).first()
-            if existing:
-                error = "A user with that email already exists."
-
-    if error:
-        return templates.TemplateResponse(request=request, name="setup.html", context={
-            "page_title": "Initial Setup | SafeData",
-            "wl_name": "SafeData",
-            "wl_footer": "3Consulting Limited",
-            "error": error,
-        })
-
-    # Create organization
-    import secrets as _secrets
-    now_utc = datetime.utcnow()
-    org = Organization(
-        name=org_name,
-        slug=org_name.lower().replace(" ", "-")[:50],
-        primary_domain=f"{org_name.lower().replace(' ', '-')}.SafeData.local",
-        country="NG",
-        tier="core",
-        status="trial",
-        subscription_status="trial",
-        trial_ends_at=now_utc + timedelta(days=14),
-    )
-    db.add(org)
-    db.commit()
-    db.refresh(org)
-
-    # Create admin user
-    admin = User(
-        organization_id=org.id,
-        name=name,
-        email=email,
-        password_hash=hash_password(password),
-        role="admin",
-        is_active=True,
-        must_change_password=False,
-    )
-    db.add(admin)
-    db.commit()
-    db.refresh(admin)
-
-    # System settings
-    db.add(SystemSetting(setting_key="white_label_name", setting_value=org_name))
-    db.add(SystemSetting(setting_key="app_name", setting_value=org_name))
-    db.add(SystemSetting(setting_key="setup_complete", setting_value="1"))
-    db.commit()
-
-    # Seed categories if requested
-    if import_categories == "1":
-        provision_org_categories(db, org.id, org.country or "NG")
-
-    ip = request.client.host if request.client else "127.0.0.1"
-    log_audit(db, org.id, "setup_completed", "system", org.id, admin.id, {"org": org_name}, ip)
-
-    session_data = build_session_data(admin, org)
-    redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, session_data)
-    return redir

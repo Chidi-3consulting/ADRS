@@ -9,11 +9,9 @@ Provides:
   5. 2FA policy enforcement (require_2fa_roles redirect)
   6. Subscription/trial enforcement (redirect expired orgs to /billing)
   7. Email verification enforcement (redirect unverified to /verify_email)
-  8. Setup-complete guard (redirect to /setup if not yet configured)
-  9. Request body size limiting (Gap 8)
+  8. Request body size limiting (Gap 8)
 """
 import secrets
-import time
 import hashlib
 from urllib.parse import quote as _quote
 
@@ -23,7 +21,7 @@ from starlette.responses import Response, RedirectResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config import (
-    IS_PRODUCTION, APP_ENV, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT,
+    IS_PRODUCTION, APP_ENV,
     CSRF_TOKEN_LENGTH, SECRET_KEY, MAX_REQUEST_BODY_SIZE, APP_URL, LEGACY_HOSTS,
 )
 from app.auth import get_session, set_session
@@ -192,7 +190,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if new_token_generated or not session.get("user_id"):
             raw_cookies = response.raw_headers  # list of (name_bytes, value_bytes)
             handler_already_set_session = any(
-                b"SafeData_session" in v or b"safedata_session" in v
+                b"SafeData_session" in v or b"safedata_session" in v or b"SafeData_pre" in v
                 for n, v in raw_cookies
                 if n.lower() == b"set-cookie"
             )
@@ -216,8 +214,8 @@ def _constant_time_compare(a: str, b: str) -> bool:
 # Routes that don't require an active session
 PUBLIC_PATHS = (
     "/", "/login", "/register", "/logout", "/forgot_password", "/reset_password",
-    "/signup", "/legal", "/healthz", "/health", "/verify_email", "/setup",
-    "/invite/accept", "/static/", "/api/", "/openapi.json",
+    "/signup", "/legal", "/healthz", "/health", "/verify_email", "/sso/",
+    "/invite/accept", "/domains/verify", "/static/", "/api/", "/openapi.json",
     "/api/docs", "/api/redoc", "/webhooks/", "/landing",
 )
 
@@ -245,13 +243,11 @@ def _is_public_path(path: str) -> bool:
 class SessionEnforcementMiddleware(BaseHTTPMiddleware):
     """
     For authenticated users:
-      - Enforce idle timeout (30 min)
-      - Enforce absolute timeout (8 hr)
+      - Send expired sessions (idle 30 min, absolute 8 h; checked in app/core/sessions.py) to /login
       - Enforce must_change_password redirect
       - Enforce email verification (Gap 2)
       - Enforce 2FA policy
       - Enforce subscription status + trial expiry (Gap 11)
-      - Enforce setup-complete guard (Gap 3)
     """
 
     async def dispatch(self, request: Request, call_next):
@@ -261,86 +257,15 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
         if _is_public_path(path):
             return await call_next(request)
 
-        # ── Setup-complete guard (Gap 3) ──
-        # Redirect to /setup if not yet configured for protected routes
-        try:
-            from app.database import SessionLocal
-            from app.auth import setup_is_complete
-            _db = SessionLocal()
-            try:
-                if not setup_is_complete(_db):
-                    if path != "/setup":
-                        return RedirectResponse(url="/setup", status_code=303)
-            finally:
-                _db.close()
-        except Exception:
-            pass  # Don't block on setup check failures
-
         session = get_session(request)
+        if getattr(request.state, "session_expired", False):
+            # Idle/absolute timeout, or the password changed elsewhere (app/core/sessions.py).
+            response = RedirectResponse(url="/login?expired=1", status_code=303)
+            from app.auth import clear_session
+            clear_session(response)
+            return response
         if not session or "user_id" not in session:
             return await call_next(request)
-
-        now = time.time()
-
-        # ── Idle timeout ──
-        last_activity = session.get("last_activity", now)
-        idle = now - last_activity
-        if idle > SESSION_IDLE_TIMEOUT:
-            response = RedirectResponse(url="/login?expired=1", status_code=303)
-            from app.auth import clear_session
-            clear_session(response)
-            return response
-
-        # ── Absolute timeout ──
-        login_time = session.get("login_time", now)
-        age = now - login_time
-        if age > SESSION_ABSOLUTE_TIMEOUT:
-            response = RedirectResponse(url="/login?expired=1", status_code=303)
-            from app.auth import clear_session
-            clear_session(response)
-            return response
-
-        # ── Update last_activity ──
-        session["last_activity"] = now
-
-        # ── Freshness re-sync: re-read security-relevant claims from the DB ──
-        # (session cookies last up to 8h; role / org status / verification / 2FA
-        # changes must take effect without waiting for session expiry)
-        try:
-            from app.models import User, Organization
-            from app.database import SessionLocal
-            from app.auth import clear_session as _clear_session
-            _db = SessionLocal()
-            try:
-                u = _db.query(User).filter(User.id == session.get("user_id")).first()
-                o = _db.query(Organization).filter(Organization.id == session.get("org_id")).first()
-                if not u or not u.is_active or not o:
-                    # Account or org deleted/deactivated → force re-login
-                    response = RedirectResponse(url="/login?expired=1", status_code=303)
-                    _clear_session(response)
-                    return response
-                from app.auth import password_fingerprint
-                fp = password_fingerprint(u.password_hash)
-                if session.get("pw_fp") and session.get("pw_fp") != fp:
-                    # Password changed or reset since this session started: sign in again.
-                    response = RedirectResponse(url="/login?expired=1", status_code=303)
-                    _clear_session(response)
-                    return response
-                session["pw_fp"] = fp
-                session["role"] = u.role
-                session["is_platform_admin"] = bool(u.is_platform_admin)
-                session["must_change_password"] = bool(u.must_change_password)
-                session["twofa_enabled"] = bool(u.twofa_enabled)
-                session["email_verified"] = u.email_verified_at is not None
-                session["org_status"] = o.status
-                session["subscription_status"] = o.subscription_status or "trial"
-                session["trial_ends_at"] = o.trial_ends_at.isoformat() if o.trial_ends_at else None
-            finally:
-                _db.close()
-        except Exception:
-            pass  # Never break the request because the freshness check failed
-
-        request.state.session_fresh = session
 
         # ── Enforce must_change_password ──
         if session.get("must_change_password") and not _path_is(path, "/profile", "/logout"):
@@ -373,31 +298,21 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
                 set_session(response, session)
                 return response
 
-            # Trial expiry check
-            sub_status = session.get("subscription_status", "active")
-            if sub_status == "trial":
-                trial_ends = session.get("trial_ends_at")
-                if trial_ends:
-                    from datetime import datetime
-                    try:
-                        if isinstance(trial_ends, str):
-                            ends_dt = datetime.fromisoformat(trial_ends)
-                        else:
-                            ends_dt = trial_ends
-                        if datetime.utcnow() > ends_dt:
-                            if not _path_is(path, "/billing", "/logout"):
-                                response = RedirectResponse(url="/billing?trial_expired=1", status_code=303)
-                                set_session(response, session)
-                                return response
-                    except Exception:
-                        pass
+            # Trial ended or subscription cancelled: only taking data out, paying and leaving
+            # (app/core/billing.py). Owners go to billing; everyone else is told who to ask.
+            from app.core.billing import allowed_when_locked
+            if session.get("billing_state") == "locked" and not allowed_when_locked(path, request.method):
+                dest = "/billing?locked=1" if "owner" in (session.get("roles") or []) else "/locked"
+                response = RedirectResponse(url=dest, status_code=303)
+                set_session(response, session)
+                return response
 
         # Continue with updated session
         response: Response = await call_next(request)
         # Ensure csrf_token from request.state is retained in session cookie
         if not session.get("csrf_token") and hasattr(request.state, "csrf_token"):
             session["csrf_token"] = request.state.csrf_token
-        set_session(response, session)
+        set_session(response, session, request)
         return response
 
 

@@ -28,7 +28,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals["get_framework_badge"] = get_framework_badge
 templates.env.globals["unread_notifications_count"] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 ACTION_LABELS = {
     "flag_for_review": "Flagged for review",
@@ -49,8 +50,6 @@ def _admin(request: Request) -> dict:
     session = get_session(request)
     if not session or "user_id" not in session:
         raise HTTPException(status_code=303, detail="Redirect to login")
-    if session.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Administrators only")
     return session
 
 
@@ -98,13 +97,13 @@ def _retention_page(request, db, session, result=None, mode=None):
 
 
 @router.get("/admin/retention", response_class=HTMLResponse)
-def retention_page(request: Request, db: Session = Depends(get_db)):
+def retention_page(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("retention.run"))):
     session = _admin(request)
     return _retention_page(request, db, session)
 
 
 @router.post("/admin/retention/simulate", response_class=HTMLResponse)
-def retention_simulate(request: Request, db: Session = Depends(get_db)):
+def retention_simulate(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("retention.run"))):
     session = _admin(request)
     result = run_retention_checks(db, session["org_id"], dry_run=True)
     log_audit(
@@ -121,7 +120,7 @@ def retention_simulate(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/admin/retention/run", response_class=HTMLResponse)
-def retention_run(request: Request, confirm: str = Form(""), db: Session = Depends(get_db)):
+def retention_run(request: Request, confirm: str = Form(""), db: Session = Depends(get_db), ctx: Ctx = Depends(require("retention.run"))):
     session = _admin(request)
     if confirm.strip().upper() != "RUN":
         return RedirectResponse(url="/admin/retention?error=confirm", status_code=303)
@@ -140,7 +139,7 @@ def retention_run(request: Request, confirm: str = Form(""), db: Session = Depen
 
 
 @router.get("/admin/consent", response_class=HTMLResponse)
-def consent_page(request: Request, db: Session = Depends(get_db)):
+def consent_page(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("retention.run"))):
     session = _admin(request)
     return _consent_page(request, db, session)
 
@@ -177,7 +176,7 @@ def _consent_page(request, db, session, simulation=None, notice=None):
 
 
 @router.post("/admin/consent/simulate", response_class=HTMLResponse)
-def consent_simulate(request: Request, record_id: int = Form(0), db: Session = Depends(get_db)):
+def consent_simulate(request: Request, record_id: int = Form(0), db: Session = Depends(get_db), ctx: Ctx = Depends(require("retention.run"))):
     session = _admin(request)
     sim = simulate_consent_removal(db, session["org_id"], [record_id] if record_id else None)
     log_audit(
@@ -194,7 +193,7 @@ def consent_simulate(request: Request, record_id: int = Form(0), db: Session = D
 
 
 @router.post("/admin/consent/withdraw/{record_id}")
-def consent_withdraw(record_id: int, request: Request, db: Session = Depends(get_db)):
+def consent_withdraw(record_id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("retention.run"))):
     session = _admin(request)
     ok = log_consent_withdrawal(db, session["org_id"], record_id, session["user_id"], _ip(request))
     if not ok:

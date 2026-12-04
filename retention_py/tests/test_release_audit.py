@@ -9,13 +9,14 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import middleware
-from app.auth import hash_password, serializer
+from app.auth import hash_password
 from app.core.clock import business_date, business_today
 from app.engine import calculate_retention_end_date, run_retention_checks
 from app.models import (
     ApiKey, AuditLog, CategoryRetentionRule, ConnectedSystem, DataCategory, DataRecord,
-    IntegrationLog, PasswordReset, User,
+    IntegrationLog, Membership, OrganizationInvitation, PasswordReset, User, UserSession,
 )
+from app.domain.org.memberships import FROM_LEGACY, grant
 
 PW = "Correct-Horse-9-Battery"
 TODAY = business_today()
@@ -28,6 +29,7 @@ def _user(db, role="admin", email=None, **kw):
              email_verified_at=datetime(2026, 1, 1), **kw)
     db.add(u)
     db.commit()
+    grant(db, u.id, 1, FROM_LEGACY[role])
     return u
 
 
@@ -89,9 +91,9 @@ def test_public_path_matching_is_not_a_prefix_of_everything():
 def test_idle_session_is_signed_out(client, db):
     _user(db)
     _login(client, "admin@t.local")
-    data = serializer.loads(client.cookies.get("SafeData_session"))
-    data["last_activity"] = time.time() - 3 * 3600
-    client.cookies.set("SafeData_session", serializer.dumps(data))
+    row = db.query(UserSession).one()
+    row.last_seen_at = datetime.utcnow() - timedelta(hours=3)
+    db.commit()
     r = client.get("/dashboard", follow_redirects=False)
     assert r.status_code == 303 and "/login" in r.headers["location"]
 
@@ -100,7 +102,7 @@ def test_demoted_or_deactivated_user_loses_access_at_once(client, db):
     u = _user(db)
     _login(client, "admin@t.local")
     assert client.get("/users", follow_redirects=False).status_code == 200
-    u.role = "data_owner"
+    db.query(Membership).filter_by(user_id=u.id).update({"role": "data_owner"})
     db.commit()
     assert client.get("/users", follow_redirects=False).status_code == 403
     u.is_active = False
@@ -150,7 +152,7 @@ def test_post_without_csrf_token_is_rejected_when_enforced(client, db, monkeypat
     monkeypatch.setattr(middleware, "APP_ENV", "production")
     r = client.post("/notifications/read-all", follow_redirects=False)
     assert r.status_code == 403
-    token = serializer.loads(client.cookies.get("SafeData_session"))["csrf_token"]
+    token = db.query(UserSession).one().data["csrf_token"]
     r = client.post("/notifications/read-all", data={"csrf_token": token}, follow_redirects=False)
     assert r.status_code == 303
 
@@ -277,9 +279,8 @@ def test_forgot_password_is_limited_per_address(client, db, monkeypatch):
 
 
 def test_invitation_enforces_the_password_policy(client, db):
-    from app.models import OrganizationInvitation
     raw = "tok" * 10
-    db.add(OrganizationInvitation(organization_id=1, email="new@t.local", name="New Person", role="dpo",
+    db.add(OrganizationInvitation(organization_id=1, email="new@t.local", name="New Person", role="privacy_officer",
                                   token_hash=hashlib.sha256(raw.encode()).hexdigest(), invited_by=None,
                                   expires_at=datetime.utcnow() + timedelta(days=1)))
     db.commit()
@@ -288,16 +289,17 @@ def test_invitation_enforces_the_password_policy(client, db):
     assert db.query(User).filter(User.email == "new@t.local").count() == 0
 
 
-def test_admin_user_creation_checks_role_and_password_and_is_audited(client, db):
+def test_admin_invitation_checks_the_role_and_is_audited(client, db, monkeypatch):
+    # Admins no longer set passwords for people: everyone joins through an invitation.
+    from app.routes import team
+    monkeypatch.setattr(team, "send_system_email", lambda *a: True)
     _user(db)
     _login(client, "admin@t.local")
-    bad = client.post("/users/create", data={"name": "X Y", "email": "x@t.local", "password": "weak", "role": "admin"}, follow_redirects=False)
-    assert "weak_password" in bad.headers["location"]
-    bad = client.post("/users/create", data={"name": "X Y", "email": "x@t.local", "password": PW, "role": "root"}, follow_redirects=False)
+    bad = client.post("/users/invite", data={"name": "X Y", "email": "x@t.local", "role": "root"}, follow_redirects=False)
     assert "invalid_input" in bad.headers["location"]
-    client.post("/users/create", data={"name": "X Y", "email": "X@t.local", "password": PW, "role": "dpo"})
-    assert db.query(User).filter(User.email == "x@t.local").one().must_change_password is True
-    assert db.query(AuditLog).filter(AuditLog.action == "user_created").count() == 1
+    client.post("/users/invite", data={"name": "X Y", "email": "X@t.local", "role": "privacy_officer"})
+    assert db.query(OrganizationInvitation).filter_by(email="x@t.local").one().role == "privacy_officer"
+    assert db.query(AuditLog).filter(AuditLog.action == "user_invited").count() == 1
 
 
 def test_profile_needs_the_current_password_to_change_password(client, db):
@@ -502,20 +504,3 @@ def test_verification_covers_the_newest_entries_when_the_ledger_is_long(db):
     last.action = "tampered"
     db.commit()
     assert verify_audit_chain(db, limit=3)["ok"] is False  # the oldest-5000 rule would have missed this
-
-
-# ── setup wizard ──
-
-
-def test_setup_counts_as_done_when_any_user_exists_even_without_the_flag(client, db):
-    from app.auth import setup_is_complete
-    from app.models import SystemSetting
-    db.query(SystemSetting).delete()
-    db.commit()
-    assert setup_is_complete(db) is False
-    _user(db)
-    assert setup_is_complete(db) is True
-    r = client.post("/setup", data={"org_name": "Evil", "name": "E", "email": "e@evil.test", "password": PW,
-                                    "password_confirm": PW}, follow_redirects=False)
-    assert r.status_code == 303 and "/login" in r.headers["location"]
-    assert db.query(User).filter(User.email == "e@evil.test").count() == 0

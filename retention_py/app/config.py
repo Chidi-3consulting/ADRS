@@ -18,6 +18,8 @@ LEGACY_HOSTS = [h.strip().lower() for h in os.getenv("LEGACY_HOSTS", "").split("
 MAIL_DOMAIN = os.getenv("MAIL_DOMAIN", "safedata.3consult-ng.com")
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", f"support@{MAIL_DOMAIN}")
 SECURITY_EMAIL = os.getenv("SECURITY_EMAIL", "security@3consult-ng.com")
+# Platform staff (Platform Owner, Super Admin, Support) must use an address at this domain.
+PLATFORM_EMAIL_DOMAIN = os.getenv("PLATFORM_EMAIL_DOMAIN", "3consult-ng.com").strip().lower().rstrip(".")
 
 # ── Security: Secret Key (Gap 1) ──
 # The default is ONLY for local development. In production, a cryptographically
@@ -160,3 +162,16 @@ if IS_PRODUCTION and not _local_ok and (
     print("FATAL: in production STORAGE_BACKEND must be 's3' with S3_BUCKET, S3_ACCESS_KEY_ID and "
           "S3_SECRET_ACCESS_KEY set (local disk is ephemeral).", file=sys.stderr)
     sys.exit(1)
+
+# ── Audit signing keys (app/core/audit_signing.py) ──
+# A malformed AUDIT_SIGNING_KEYS would make every audited action fail; refuse to start instead.
+if os.getenv("AUDIT_SIGNING_KEYS", "").strip():
+    from app.core.audit_signing import SigningKeyError as _SigningKeyError, keys as _audit_keys
+    try:
+        _audit_keys()
+    except _SigningKeyError as _e:
+        print(f"FATAL: {_e}", file=sys.stderr)
+        sys.exit(1)
+elif IS_PRODUCTION:
+    print("WARNING: AUDIT_SIGNING_KEYS is not set; audit entries are signed with a key derived from "
+          "SECRET_KEY. Set a separate key so the two can be rotated independently.", file=sys.stderr)

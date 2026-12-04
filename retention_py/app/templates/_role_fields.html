@@ -1,0 +1,22 @@
+<div class="mb-3">
+  <label class="form-label small fw-bold text-muted">Role</label>
+  <select name="role" class="form-select" required>
+    {% for value, label in roles %}
+    <option value="{{ value }}" {{ 'selected' if value == 'viewer' }}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <div class="form-text">Owner: everything, including billing. Administrator: people, structure and settings. Privacy Officer: retention decisions. Data Owner and Contributor: add records. Auditor: read and export evidence. Viewer: read only.</div>
+</div>
+<div class="mb-3">
+  <label class="form-label small fw-bold text-muted">Applies to</label>
+  <select name="scope" class="form-select" required>
+    {% for value, label in scopes %}
+    <option value="{{ value }}">{{ label }}</option>
+    {% endfor %}
+  </select>
+</div>
+<div class="mb-1">
+  <label class="form-label small fw-bold text-muted">Last day of access <span class="fw-normal">(optional)</span></label>
+  <input type="date" name="access_until" class="form-control">
+  <div class="form-text">For an external auditor or a consultant. Leave empty for no end date.</div>
+</div>

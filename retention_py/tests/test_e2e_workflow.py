@@ -29,7 +29,6 @@ def e2e_db():
     Base.metadata.create_all(engine)
     Session = sessionmaker(bind=engine)
     db = Session()
-    db.add(SystemSetting(setting_key="setup_complete", setting_value="1"))
     db.commit()
     yield db
     db.close()

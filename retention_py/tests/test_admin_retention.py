@@ -33,6 +33,8 @@ def _user(db, role, email):
     )
     db.add(u)
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, u.id, 1, FROM_LEGACY[role])
     return u
 
 

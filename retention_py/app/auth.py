@@ -1,7 +1,7 @@
 """
 SafeData Authentication
 
-Provides: password hashing/verification, session management (signed cookies),
+Provides: password hashing/verification, session management (server-side),
 role-based access, login throttling, and password policy enforcement.
 """
 import time
@@ -9,7 +9,6 @@ import secrets
 import os
 import bcrypt
 from datetime import datetime, timedelta, timezone
-from itsdangerous import URLSafeSerializer
 from fastapi import Request, Response, HTTPException, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -22,8 +21,6 @@ from app.config import (
 import base64
 import hashlib
 from cryptography.fernet import Fernet
-
-serializer = URLSafeSerializer(SECRET_KEY, salt="SafeData-session-salt")
 
 # ── TOTP Secret Encryption at Rest (AES-128-CBC + HMAC-SHA256) ──
 
@@ -178,71 +175,35 @@ def record_password_history(db: Session, user_id: int, password_hash: str) -> No
     db.commit()
 
 
-# ── Session Management (signed cookie) ──
+# ── Session Management (server-side; see app/core/sessions.py) ──
+
+from app.core import sessions as _sessions  # noqa: E402
+from app.core.sessions import password_fingerprint  # noqa: E402,F401  (re-exported)
+
 
 def get_session(request: Request) -> dict:
-    # The session middleware re-reads role/status from the database; handlers must see that
-    # fresh copy on this very request, not the possibly stale cookie.
-    fresh = getattr(getattr(request, "state", None), "session_fresh", None)
-    if fresh is not None:
-        return fresh
-    cookie = request.cookies.get("SafeData_session")
-    if not cookie:
-        return {}
-    try:
-        return serializer.loads(cookie)
-    except Exception:
-        return {}
+    return _sessions.load(request)
 
 
-def set_session(response: Response, data: dict):
-    val = serializer.dumps(data)
-    response.set_cookie(
-        key="SafeData_session",
-        value=val,
-        httponly=True,
-        samesite=COOKIE_SAMESITE,
-        secure=COOKIE_SECURE,
-    )
+def set_session(response: Response, data: dict, request: Request | None = None):
+    _sessions.save(response, data, request)
 
 
 def clear_session(response: Response):
-    response.delete_cookie("SafeData_session")
-
-
-def password_fingerprint(password_hash: str) -> str:
-    """Short, non-reversible tag of the current password hash. Kept in the session cookie so
-    a password change or reset ends every other signed-in session."""
-    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:16]
+    _sessions.clear(response)
 
 
 def build_session_data(user, org, extra: dict = None) -> dict:
-    """
-    Build the canonical session dict from a User + Organization ORM row.
-    Includes timestamps for timeout enforcement.
-    """
-    now = time.time()
-    data = {
-        "user_id": user.id,
-        "user_name": user.name,
-        "email": user.email,
-        "role": user.role,
-        "csrf_token": secrets.token_hex(32),
-        "org_id": org.id,
-        "org_name": org.name,
-        "org_domain": org.primary_domain,
-        "org_status": org.status,
-        "country": org.country or "OTHER",
-        "is_platform_admin": user.is_platform_admin,
-        "must_change_password": bool(user.must_change_password),
-        "twofa_enabled": bool(user.twofa_enabled),
-        "email_verified": user.email_verified_at is not None,
-        "subscription_status": org.subscription_status or "trial",
-        "trial_ends_at": org.trial_ends_at.isoformat() if org.trial_ends_at else None,
-        "pw_fp": password_fingerprint(user.password_hash),
-        "login_time": now,
-        "last_activity": now,
-    }
+    """Session at sign-in: fresh claims, a new CSRF token and the password fingerprint
+    (a password change elsewhere then ends this session)."""
+    db, close = _sessions._open()
+    try:
+        data = _sessions.claims_for(db, user, org)
+    finally:
+        if close:
+            db.close()
+    data["csrf_token"] = secrets.token_hex(32)
+    data["pw_fp"] = password_fingerprint(user.password_hash)
     if extra:
         data.update(extra)
     return data
@@ -388,20 +349,6 @@ def verify_email_token(db: Session, token: str) -> bool:
     reset.used = True
     db.commit()
     return True
-
-
-def setup_is_complete(db: Session) -> bool:
-    """Check if initial setup has been completed (system_settings key)."""
-    from app.models import SystemSetting, User
-    row = db.query(SystemSetting).filter(
-        SystemSetting.setting_key == "setup_complete"
-    ).first()
-    if row is not None and row.setting_value == "1":
-        return True
-    # Installs created with `create-admin` or the sign-up form never wrote the flag. Any
-    # existing user means the system is already set up; otherwise the public /setup page
-    # would let a stranger create an administrator on a live site.
-    return db.query(User.id).first() is not None
 
 
 # ── Step-Up Authentication (Safe Delete & High-Risk Actions) ──

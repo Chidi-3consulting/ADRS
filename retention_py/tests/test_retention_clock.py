@@ -194,6 +194,8 @@ def _admin_login(client, db):
                 role="admin", is_active=True, must_change_password=False,
                 email_verified_at=datetime(2026, 1, 1)))
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, db.query(User).filter_by(email="admin@test.local").one().id, 1, "admin")
     assert client.post("/login", data={"email": "admin@test.local", "password": pw},
                        follow_redirects=False).status_code == 303
 

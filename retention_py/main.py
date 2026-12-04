@@ -31,13 +31,65 @@ configure_logging(json_output=IS_PRODUCTION)
 _original_template_response = Jinja2Templates.TemplateResponse
 
 
+def _template_can(request, session):
+    """can('perm') in templates: the same permission map the route guards use."""
+    from app.core.permissions import PERMISSIONS
+    ctx = getattr(request.state, "ctx", None)
+    roles = set((session or {}).get("roles") or [])
+
+    def can(permission, entity_id=None, unit_id=None):
+        if permission not in PERMISSIONS:
+            return False
+        if ctx is not None:
+            return ctx.can(permission, entity_id=entity_id, unit_id=unit_id)
+        return any(r in PERMISSIONS[permission] for r in roles)
+    return can
+
+
+def _role_label(session):
+    from app.core.permissions import ROLE_LABELS, ROLE_PRIORITY
+    roles = session.get("roles") or []
+    top = next((r for r in ROLE_PRIORITY if r in roles), None)
+    return ROLE_LABELS.get(top, (session.get("role") or "").replace("_", " ").capitalize())
+
+
+def _my_groups(user_id):
+    """The groups this person holds a live role in, for the switcher (only shown when there are two or more)."""
+    from app.core import sessions
+    from app.core.clock import utcnow
+    from app.models import Membership, Organization
+    db_s, close = sessions._open()
+    try:
+        now = utcnow()
+        rows = (db_s.query(Organization.id, Organization.name, Membership.expires_at)
+                .join(Membership, Membership.organization_id == Organization.id)
+                .filter(Membership.user_id == user_id, Organization.status != "suspended")
+                .execution_options(skip_tenant_filter=True).all())
+        return sorted({(r.id, r.name) for r in rows if r.expires_at is None or r.expires_at > now},
+                      key=lambda g: g[1].lower())
+    finally:
+        if close:
+            db_s.close()
+
+
 def _patched_template_response(self, request, name, context=None, *args, **kwargs):
     if context is None:
         context = {}
     context["request"] = request
     session = get_session(request)
+    context.setdefault("can", _template_can(request, session))
+    from app.core.oidc import enabled_providers
+    context.setdefault("sso_providers", [(p.name, p.label) for p in enabled_providers()])
     if session and "user_id" in session:
         context["is_platform_admin"] = session.get("is_platform_admin", False)
+        context.setdefault("role_label", _role_label(session))
+        try:
+            groups = _my_groups(session["user_id"])
+        except Exception:
+            groups = []
+        context.setdefault("my_groups", groups if len(groups) > 1 else [])
+        context.setdefault("current_org_id", session.get("org_id"))
+        context.setdefault("billing_state", session.get("billing_state", "ok"))
         # Dynamically query unread notifications count for logged-in user
         # B5 fix: use try/finally to guarantee db_s.close() even on exceptions
         try:
@@ -86,7 +138,7 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
-    integrations_routes, recalculations, import_records, ropa, retention_admin
+    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team, sso
 )
 # Gap 14: Only enable debug in local dev mode — never in production or staging
 app = FastAPI(
@@ -131,6 +183,8 @@ if os.path.exists(static_path):
 
 
 # ── Register Routers ──
+from app.core import tenancy as _tenancy  # noqa: E402,F401  (registers the per-request group/scope filter)
+
 app.include_router(public.router)
 app.include_router(dashboard.router)
 app.include_router(categories.router)
@@ -142,6 +196,10 @@ app.include_router(recalculations.router)
 app.include_router(retention_admin.router)
 app.include_router(import_records.router)
 app.include_router(ropa.router)
+app.include_router(structure.router)
+app.include_router(team.router)
+app.include_router(sso.router)
+app.include_router(sso.admin_router)
 app.include_router(api_v1.router, prefix="/api/v1")
 
 
@@ -241,6 +299,21 @@ async def not_found_handler(request: Request, exc):
             content="<h1>404 — Page Not Found</h1><p>The page you're looking for doesn't exist.</p>",
             status_code=404,
         )
+
+
+@app.exception_handler(403)
+async def forbidden_handler(request: Request, exc):
+    detail = getattr(exc, "detail", None) or "Permission denied"
+    if _is_api_request(request):
+        return JSONResponse(status_code=403, content={"error": "forbidden", "detail": detail})
+    try:
+        return _error_templates.TemplateResponse(
+            request=request, name="403.html",
+            context={"page_title": "Not Allowed — SafeData", "detail": detail},
+            status_code=403,
+        )
+    except Exception:
+        return HTMLResponse(content="<h1>403 — Not allowed</h1>", status_code=403)
 
 
 @app.exception_handler(500)

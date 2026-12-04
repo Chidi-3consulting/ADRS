@@ -28,6 +28,8 @@ def _admin(db, name, email):
         )
     )
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, db.query(User).filter_by(email=email).one().id, 1, "admin")
 
 
 def _login(client, email):

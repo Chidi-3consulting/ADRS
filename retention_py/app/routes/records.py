@@ -17,7 +17,7 @@ from sqlalchemy import or_, and_, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import DataRecord, DataCategory, CategoryRetentionRule, AuditLog, Attachment, User
+from app.models import Unit, DataRecord, DataCategory, CategoryRetentionRule, AuditLog, Attachment, User
 from app.auth import get_session, verify_stepup_authentication
 from app.helpers import get_country_regulation_labels, get_framework_badge, log_audit
 from app.engine import needs_dual_approval, calculate_retention_end_date, effective_policy, execute_disposal, retention_clock, review_window_days
@@ -27,7 +27,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'txt', 'csv'}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -80,7 +81,8 @@ def list_records(
     q: str = "",
     status: str = "",
     category_id: int = 0,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.view")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -88,7 +90,7 @@ def list_records(
 
     org_id = session["org_id"]
     user_id = session["user_id"]
-    is_owner = (session.get("role") == "data_owner")
+    is_owner = ctx.only_own_records()  # data owners see the categories they own
     today = business_today()
 
     # Base filters
@@ -231,7 +233,9 @@ def handle_create_record(
     data_subject_type: Optional[str] = Form(None),
     processor_name: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
-    db: Session = Depends(get_db)
+    unit_id: int = Form(0),
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.create")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -239,7 +243,7 @@ def handle_create_record(
 
     org_id = session["org_id"]
     user_id = session["user_id"]
-    role = session.get("role")
+    role = "data_owner" if ctx.only_own_records() else "scoped"  # only Data Owners are held to their own categories
 
     cat = db.query(DataCategory).filter(
         DataCategory.id == category_id,
@@ -251,6 +255,16 @@ def handle_create_record(
 
     if role == "data_owner" and cat.owner_id != user_id:
         raise HTTPException(status_code=403, detail="You can only create records in your assigned categories.")
+
+    # The record belongs to its category's company; a unit (department) is optional, and a
+    # person scoped to a single unit files into it.
+    unit = unit_id or (next(iter(ctx.unit_ids)) if len(ctx.unit_ids) == 1 else None)
+    if unit:
+        u = db.get(Unit, unit)
+        if u is None or u.entity_id != cat.entity_id:
+            raise HTTPException(status_code=400, detail="That department is not part of this category's company.")
+    if not ctx.can("records.create", entity_id=cat.entity_id, unit_id=unit):
+        raise HTTPException(status_code=403, detail="You cannot add records there.")
 
     coll_date = business_today() if role == "data_owner" else datetime.strptime(collection_date, "%Y-%m-%d").date()
 
@@ -286,7 +300,8 @@ def handle_create_record(
         status="active",
         created_by_owner=(role == "data_owner"),
         created_by=user_id,
-        notes=notes.strip() if notes else None
+        notes=notes.strip() if notes else None,
+        unit_id=unit,
     )
     calculate_retention_end_date(db, new_rec)
 
@@ -303,14 +318,14 @@ def handle_create_record(
     return RedirectResponse(url="/records", status_code=303)
 
 @router.get("/records/view/{id}", response_class=HTMLResponse)
-def view_record_details(id: int, request: Request, db: Session = Depends(get_db)):
+def view_record_details(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("records.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
     user_id = session["user_id"]
-    role = session.get("role")
+    role = "data_owner" if ctx.only_own_records() else "scoped"  # only Data Owners are held to their own categories
 
     # Fetch record including soft deleted or disposed for read-only view
     record = db.query(DataRecord).filter(
@@ -366,9 +381,9 @@ def view_record_details(id: int, request: Request, db: Session = Depends(get_db)
     })
 
 @router.get("/records/edit/{id}", response_class=HTMLResponse)
-def edit_record_form(id: int, request: Request, db: Session = Depends(get_db)):
+def edit_record_form(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("records.edit"))):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -404,10 +419,11 @@ def handle_edit_record(
     data_subject_type: Optional[str] = Form(None),
     collection_date: str = Form(...),
     notes: Optional[str] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.edit")),
 ):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -454,10 +470,11 @@ def handle_reassign_record(
     request: Request,
     new_category_id: int = Form(...),
     recalculate: Optional[int] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.reassign")),
 ):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -509,10 +526,11 @@ def handle_approve_disposal(
     request: Request,
     decision: str = Form(...),
     reason: Optional[str] = Form(""),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.dispose.request")),
 ):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -558,10 +576,11 @@ def handle_request_disposal(
     id: int,
     request: Request,
     auth_credential: Optional[str] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.dispose.request")),
 ):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -608,12 +627,13 @@ def handle_bulk_dispose(
     record_ids: str = Form(...),
     auth_credential: Optional[str] = Form(None),
     return_url: Optional[str] = Form("/records"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.dispose.request")),
 ):
     return_url = _local_path(return_url)
     """Bulk safe disposal for multiple records that have exceeded retention period."""
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -692,10 +712,11 @@ def handle_legal_hold(
     action: Optional[str] = Form(None),
     reason: Optional[str] = Form(""),
     auth_credential: Optional[str] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.legal_hold")),
 ):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -744,11 +765,12 @@ def handle_disposal_approve(
     id: int,
     request: Request,
     auth_credential: Optional[str] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.dispose.approve")),
 ):
     """B5 dual-approval: second approver approves disposal."""
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -775,11 +797,12 @@ def handle_disposal_reject(
     id: int,
     request: Request,
     reason: Optional[str] = Form(""),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.dispose.approve")),
 ):
     """B5 dual-approval: reject a pending disposal request."""
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     from app.engine import reject_disposal
@@ -795,10 +818,11 @@ async def handle_attachment_upload(
     record_id: int,
     request: Request,
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("attachments.upload")),
 ):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -853,9 +877,9 @@ async def handle_attachment_upload(
     return RedirectResponse(url=f"/records/view/{record_id}", status_code=303)
 
 @router.get("/attachments/download/{id}")
-def handle_attachment_download(id: int, request: Request, db: Session = Depends(get_db)):
+def handle_attachment_download(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("attachments.view"))):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -880,9 +904,9 @@ def handle_attachment_download(id: int, request: Request, db: Session = Depends(
                     headers={"Content-Disposition": f"attachment; filename=\"{safe_name}\"; filename*=UTF-8''{quoted}"})
 
 @router.get("/attachments", response_class=HTMLResponse)
-def list_attachments(request: Request, db: Session = Depends(get_db)):
+def list_attachments(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("attachments.view"))):
     session = get_session(request)
-    if not session or "user_id" not in session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -907,15 +931,13 @@ def list_attachments(request: Request, db: Session = Depends(get_db)):
     })
 
 @router.get("/records/export")
-def export_records_csv(request: Request, db: Session = Depends(get_db)):
+def export_records_csv(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("records.export"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     # RBAC: full-register export is restricted to admins and DPOs —
     # data_owner is category-scoped elsewhere and must not bypass that here.
-    if session.get("role") not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Only administrators and DPOs can export the full register.")
 
     org_id = session["org_id"]
     records = db.query(DataRecord).filter(
