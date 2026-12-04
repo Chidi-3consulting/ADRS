@@ -44,8 +44,9 @@ class Ctx:
                    for role, st, sid in self.memberships)
 
     def only_own_records(self) -> bool:
-        """True when every role held is a record-keeping one (sees only their own records)."""
-        return bool(self.memberships) and self.roles() <= {"data_owner", "contributor"}
+        """True when the only role held is Data Owner: they work in the categories they own.
+        Contributors (data entry) are limited by their scope (group, entity or unit) instead."""
+        return bool(self.memberships) and self.roles() == {"data_owner"}
 
     def writable_entities(self, permission: str) -> list[int]:
         return [e for e in self.entity_ids if self.can(permission, entity_id=e)]

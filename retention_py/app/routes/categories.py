@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.database import get_db
-from app.models import DataCategory, CategoryRetentionRule, DataRecord, User
+from app.models import Entity, DataCategory, CategoryRetentionRule, DataRecord, User
 from app.auth import get_session
 from app.core.notices import NOTICE_STAGE_CHOICES, format_stages, parse_stages
 from app.engine import notice_stages_for
@@ -184,6 +184,8 @@ def view_create_category(request: Request, db: Session = Depends(get_db), ctx: C
         "law_label": labels["law"],
         "notice_stage_choices": NOTICE_STAGE_CHOICES,
         "org_notice_stages": notice_stages_for(db, session["org_id"]),
+        "entity_choices": [db.get(Entity, e) for e in ctx.writable_entities("categories.manage")],
+        "default_entity_id": ctx.default_entity_id,
     })
 
 @router.post("/categories/create")
@@ -208,6 +210,7 @@ def handle_create_category(
     requires_dual_approval: Optional[str] = Form(None),
     notice_override: Optional[str] = Form(None),
     notice_stages: List[str] = Form([]),
+    entity_id: int = Form(0),
     db: Session = Depends(get_db),
     ctx: Ctx = Depends(require("categories.manage")),
 ):
@@ -218,7 +221,11 @@ def handle_create_category(
         raise HTTPException(status_code=403, detail="Only administrators and DPOs can change categories.")
 
     org_id = session["org_id"]
-    country = session.get("country", "OTHER")
+    eid = entity_id or ctx.default_entity_id
+    if eid not in ctx.entity_ids or not ctx.can("categories.manage", entity_id=eid):
+        raise HTTPException(status_code=403, detail="You cannot add categories to that company.")
+    entity = db.get(Entity, eid)
+    country = entity.country if entity is not None else session.get("country", "OTHER")
     _err = _category_input_error(name, legal_basis, disposal_trigger, retention_period_days, disposal_method,
                                  review_frequency, processing_role, data_classification, approval_type)
     if _err:
@@ -242,6 +249,7 @@ def handle_create_category(
 
     new_cat = DataCategory(
         organization_id=org_id,
+        entity_id=eid,
         name=name,
         description=description,
         retention_reason=retention_reason,

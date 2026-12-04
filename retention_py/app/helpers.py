@@ -1138,10 +1138,12 @@ def is_free_tier_domain(domain: str) -> bool:
     return d == FREE_TIER_DOMAIN or d.endswith("." + FREE_TIER_DOMAIN)
 
 
-def provision_org_categories(db: Session, org_id: int, country_code: str):
+def provision_org_categories(db: Session, org_id: int, country_code: str, entity_id: int | None = None):
     """
     Seed data categories for a new organisation based on country → regulation mapping.
-    Also creates a default retention rule for each seeded category .
+    Also creates a default retention rule for each seeded category.
+    With entity_id the categories go to that entity (a group's second company gets its own
+    country's schedules); without it, to the group's default entity.
     """
     from app.models import CategoryRetentionRule
 
@@ -1150,13 +1152,17 @@ def provision_org_categories(db: Session, org_id: int, country_code: str):
         seeds = CATEGORY_SEEDS.get(fw, [])
         for name, desc, basis, days, label, method, trigger, dual, review_freq in seeds:
             # Check if category already exists for this org
-            exists = db.query(DataCategory).filter(
+            same = db.query(DataCategory).filter(
                 DataCategory.organization_id == org_id,
                 DataCategory.name == name
-            ).first()
+            )
+            if entity_id is not None:
+                same = same.filter(DataCategory.entity_id == entity_id)
+            exists = same.first()
             if not exists:
                 cat = DataCategory(
                     organization_id=org_id,
+                    entity_id=entity_id,
                     name=name,
                     description=desc,
                     compliance_framework=fw,

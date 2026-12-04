@@ -110,7 +110,7 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
-    integrations_routes, recalculations, import_records, ropa, retention_admin
+    integrations_routes, recalculations, import_records, ropa, retention_admin, structure
 )
 # Gap 14: Only enable debug in local dev mode — never in production or staging
 app = FastAPI(
@@ -168,6 +168,7 @@ app.include_router(recalculations.router)
 app.include_router(retention_admin.router)
 app.include_router(import_records.router)
 app.include_router(ropa.router)
+app.include_router(structure.router)
 app.include_router(api_v1.router, prefix="/api/v1")
 
 

@@ -112,6 +112,11 @@
         Team
       </a>
       {% endif %}
+      {% if can('structure.manage') %}
+      <a href="/structure" class="{{ 'active' if active_nav == 'structure' else '' }}">
+        Companies and departments
+      </a>
+      {% endif %}
       {% if can('retention.run') %}
       <a href="/admin/retention" class="{{ 'active' if active_nav == 'admin_retention' else '' }}">
         Retention run

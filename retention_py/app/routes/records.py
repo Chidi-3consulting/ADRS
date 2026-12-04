@@ -17,7 +17,7 @@ from sqlalchemy import or_, and_, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import DataRecord, DataCategory, CategoryRetentionRule, AuditLog, Attachment, User
+from app.models import Unit, DataRecord, DataCategory, CategoryRetentionRule, AuditLog, Attachment, User
 from app.auth import get_session, verify_stepup_authentication
 from app.helpers import get_country_regulation_labels, get_framework_badge, log_audit
 from app.engine import needs_dual_approval, calculate_retention_end_date, effective_policy, execute_disposal, retention_clock, review_window_days
@@ -90,7 +90,7 @@ def list_records(
 
     org_id = session["org_id"]
     user_id = session["user_id"]
-    is_owner = ctx.only_own_records()  # data owners / contributors see their own categories only
+    is_owner = ctx.only_own_records()  # data owners see the categories they own
     today = business_today()
 
     # Base filters
@@ -233,6 +233,7 @@ def handle_create_record(
     data_subject_type: Optional[str] = Form(None),
     processor_name: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    unit_id: int = Form(0),
     db: Session = Depends(get_db),
     ctx: Ctx = Depends(require("records.create")),
 ):
@@ -242,7 +243,7 @@ def handle_create_record(
 
     org_id = session["org_id"]
     user_id = session["user_id"]
-    role = "data_owner" if ctx.only_own_records() else session.get("role")
+    role = "data_owner" if ctx.only_own_records() else "scoped"  # only Data Owners are held to their own categories
 
     cat = db.query(DataCategory).filter(
         DataCategory.id == category_id,
@@ -254,6 +255,16 @@ def handle_create_record(
 
     if role == "data_owner" and cat.owner_id != user_id:
         raise HTTPException(status_code=403, detail="You can only create records in your assigned categories.")
+
+    # The record belongs to its category's company; a unit (department) is optional, and a
+    # person scoped to a single unit files into it.
+    unit = unit_id or (next(iter(ctx.unit_ids)) if len(ctx.unit_ids) == 1 else None)
+    if unit:
+        u = db.get(Unit, unit)
+        if u is None or u.entity_id != cat.entity_id:
+            raise HTTPException(status_code=400, detail="That department is not part of this category's company.")
+    if not ctx.can("records.create", entity_id=cat.entity_id, unit_id=unit):
+        raise HTTPException(status_code=403, detail="You cannot add records there.")
 
     coll_date = business_today() if role == "data_owner" else datetime.strptime(collection_date, "%Y-%m-%d").date()
 
@@ -289,7 +300,8 @@ def handle_create_record(
         status="active",
         created_by_owner=(role == "data_owner"),
         created_by=user_id,
-        notes=notes.strip() if notes else None
+        notes=notes.strip() if notes else None,
+        unit_id=unit,
     )
     calculate_retention_end_date(db, new_rec)
 
@@ -313,7 +325,7 @@ def view_record_details(id: int, request: Request, db: Session = Depends(get_db)
 
     org_id = session["org_id"]
     user_id = session["user_id"]
-    role = "data_owner" if ctx.only_own_records() else session.get("role")
+    role = "data_owner" if ctx.only_own_records() else "scoped"  # only Data Owners are held to their own categories
 
     # Fetch record including soft deleted or disposed for read-only view
     record = db.query(DataRecord).filter(

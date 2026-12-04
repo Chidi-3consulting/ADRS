@@ -15,6 +15,17 @@
 
         <!-- Basic Information -->
         <h2 class="h5 fw-bold text-dark mb-3">1. Category classification</h2>
+        {% if entity_choices and entity_choices|length > 1 %}
+        <div class="mb-3">
+          <label class="form-label small fw-bold text-muted" for="entity_id">Company *</label>
+          <select name="entity_id" id="entity_id" class="form-select" required>
+            {% for e in entity_choices %}
+            <option value="{{ e.id }}" {{ 'selected' if e.id == default_entity_id else '' }}>{{ e.name }} ({{ e.country }})</option>
+            {% endfor %}
+          </select>
+          <div class="form-text small">The category uses this company's country laws.</div>
+        </div>
+        {% endif %}
         <div class="mb-3">
           <label class="form-label small fw-bold text-muted">Category name *</label>
           <input type="text" name="name" class="form-control" required placeholder="e.g. Employee Contracts & Payroll Logs">

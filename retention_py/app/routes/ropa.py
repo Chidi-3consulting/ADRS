@@ -7,7 +7,7 @@ from app.core.csvsafe import safe_csv_writer
 import csv
 import io
 from datetime import datetime
-from fastapi import APIRouter, Request, Depends, Form
+from fastapi import HTTPException, APIRouter, Request, Depends, Form
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -95,8 +95,16 @@ def ropa_create(
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
+    category = None
+    if category_id:
+        # the scope filter hides categories this person may not see
+        category = db.query(DataCategory).filter(DataCategory.id == category_id,
+                                                 DataCategory.deleted_at.is_(None)).first()
+        if category is None:
+            raise HTTPException(status_code=404, detail="Category not found")
     entry = RopaEntry(
         organization_id=org_id,
+        entity_id=category.entity_id if category is not None else ctx.default_entity_id,
         activity_name=activity_name.strip(),
         role_type=role_type,
         category_id=category_id if category_id else None,

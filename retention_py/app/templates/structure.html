@@ -1,0 +1,95 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-fluid px-0">
+  <div class="mb-4">
+    <h1 class="h3 mb-0 fw-bold text-dark">Companies and departments</h1>
+    <p class="text-muted small mb-0 mt-1">
+      {{ org_name }} is the group. Add each company in it (with its own country and retention laws)
+      and the departments inside each company. On the Team page you can then give someone a role
+      for the whole group, one company or one department.
+    </p>
+  </div>
+
+  {% if error %}<div class="alert alert-danger rounded-3">{{ error }}</div>{% endif %}
+  {% if request.query_params.get('error') == 'unit_name' %}<div class="alert alert-danger rounded-3">Give the department a name.</div>{% endif %}
+  {% if request.query_params.get('added') %}<div class="alert alert-success rounded-3">Company added.</div>{% endif %}
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+      {% for e in entities %}
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-3">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+              <h2 class="h6 fw-bold text-dark mb-1">{{ e.name }}
+                {% if e.id == default_entity_id %}<span class="badge bg-secondary ms-1">Main company</span>{% endif %}
+                {% if e.status == 'archived' %}<span class="badge bg-warning text-dark ms-1">Archived</span>{% endif %}
+              </h2>
+              <div class="small text-muted">
+                {{ countries.get(e.country, e.country) }}{% if e.legal_name %} · {{ e.legal_name }}{% endif %}
+                · {{ cat_counts.get(e.id, 0) }} categories · {{ rec_counts.get(e.id, 0) }} records
+              </div>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div class="small fw-bold text-muted mb-1">Departments</div>
+            <ul class="list-unstyled small mb-2">
+              {% for u in units_by_entity[e.id] %}
+              <li class="d-flex align-items-center gap-2 mb-1">
+                <span>{{ u.name }}</span>
+                <form method="post" action="/structure/units/{{ u.id }}/delete" class="d-inline">
+                  {{ csrf_field | safe }}
+                  <button type="submit" class="btn btn-link btn-sm text-danger p-0" aria-label="Remove department {{ u.name }}">Remove</button>
+                </form>
+              </li>
+              {% else %}
+              <li class="text-muted">No departments yet.</li>
+              {% endfor %}
+            </ul>
+            <form method="post" action="/structure/units" class="d-flex gap-2" style="max-width: 420px;">
+              {{ csrf_field | safe }}
+              <input type="hidden" name="entity_id" value="{{ e.id }}">
+              <label class="visually-hidden" for="unit_{{ e.id }}">New department in {{ e.name }}</label>
+              <input type="text" class="form-control form-control-sm" id="unit_{{ e.id }}" name="name" maxlength="255" placeholder="e.g. Human Resources" required>
+              <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">Add department</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm border-0 rounded-4 bg-white">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h6 fw-bold text-dark mb-0">Add a company</h2>
+        </div>
+        <div class="card-body p-4">
+          <form method="post" action="/structure/entities">
+            {{ csrf_field | safe }}
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted" for="ent_name">Name</label>
+              <input type="text" class="form-control" id="ent_name" name="name" maxlength="255" placeholder="e.g. Acme Ghana" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted" for="ent_legal">Registered name (optional)</label>
+              <input type="text" class="form-control" id="ent_legal" name="legal_name" maxlength="255">
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted" for="ent_country">Country</label>
+              <select class="form-select" id="ent_country" name="country" required>
+                {% for code, cname in countries.items() %}<option value="{{ code }}">{{ cname }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" name="seed" value="1" id="ent_seed" checked>
+              <label class="form-check-label small" for="ent_seed">Start it with that country's standard retention schedules</label>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Add company</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
