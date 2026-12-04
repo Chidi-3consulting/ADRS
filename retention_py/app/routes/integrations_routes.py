@@ -303,6 +303,17 @@ def view_create_mapping(request: Request, db: Session = Depends(get_db)):
         "categories": categories
     }))
 
+def _require_own_system_and_category(db: Session, org_id: int, system_id: int, category_id: int) -> None:
+    """A rule or mapping may only join this organisation's own system and category."""
+    system = db.query(ConnectedSystem).filter(ConnectedSystem.id == system_id,
+                                              ConnectedSystem.organization_id == org_id).first()
+    category = db.query(DataCategory).filter(DataCategory.id == category_id,
+                                             DataCategory.organization_id == org_id,
+                                             DataCategory.deleted_at == None).first()  # noqa: E711
+    if not system or not category:
+        raise HTTPException(status_code=404, detail="System or category not found.")
+
+
 @router.post("/integrations/mappings/create")
 def handle_create_mapping(
     request: Request,
@@ -320,6 +331,7 @@ def handle_create_mapping(
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
+    _require_own_system_and_category(db, org_id, system_id, category_id)
     mapping = FieldMapping(
         organization_id=org_id,
         system_id=system_id,
@@ -403,6 +415,7 @@ def handle_create_rule(
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
+    _require_own_system_and_category(db, org_id, system_id, category_id)
     rule = AutoCategorizationRule(
         organization_id=org_id,
         system_id=system_id,

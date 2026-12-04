@@ -414,18 +414,19 @@ def log_audit(db: Session, org_id: int, action: str, entity_type: str, entity_id
     import json as _json
     from datetime import datetime as _dt, timezone as _tz
 
-    # The ledger is one hash chain. Two writers (a web request and the cron worker) must not
-    # read the same "previous" row, or the chain forks and verification raises a false tamper
-    # alarm. On PostgreSQL a transaction-scoped advisory lock serialises writers until commit.
+    # Each organisation has its own hash chain, so one organisation's ledger can be verified,
+    # exported and alarmed on without any other's. Two writers for the same organisation
+    # (a web request and the worker) must not read the same "previous" row, or the chain
+    # forks; on PostgreSQL a transaction-scoped advisory lock per organisation serialises them.
     try:
         if db.get_bind().dialect.name == "postgresql":
             from sqlalchemy import text as _text
-            db.execute(_text("SELECT pg_advisory_xact_lock(7261001)"))
+            db.execute(_text("SELECT pg_advisory_xact_lock(7261001, :org)"), {"org": int(org_id)})
     except Exception:
         pass
 
-    # Fetch previous log hash
-    prev_log = db.query(AuditLog).order_by(AuditLog.id.desc()).first()
+    # Previous entry of this organisation's chain
+    prev_log = db.query(AuditLog).filter(AuditLog.organization_id == org_id).order_by(AuditLog.id.desc()).first()
     prev_hash = prev_log.row_hash if prev_log else "0" * 64
 
     # Normalise details to canonical, key-sorted JSON 

@@ -80,7 +80,7 @@ class TestAutoCategorize:
         system = _seed_system(db)
         cat = _seed_category(db)
         rule = AutoCategorizationRule(
-            system_id=system.id, object_type="employee_record",
+            organization_id=1, system_id=system.id, object_type="employee_record",
             category_id=cat.id, priority=1, is_active=True,
         )
         db.add(rule)
@@ -98,7 +98,7 @@ class TestAutoCategorize:
         system = _seed_system(db)
         cat = _seed_category(db)
         rule = AutoCategorizationRule(
-            system_id=system.id, object_type="doc",
+            organization_id=1, system_id=system.id, object_type="doc",
             condition_field="department", condition_value="HR",
             category_id=cat.id, priority=1, is_active=True,
         )
@@ -114,7 +114,7 @@ class TestIntakeQueue:
         system = _seed_system(db)
         cat = _seed_category(db)
         rule = AutoCategorizationRule(
-            system_id=system.id, object_type="record",
+            organization_id=1, system_id=system.id, object_type="record",
             category_id=cat.id, priority=1, is_active=True,
         )
         db.add(rule)
@@ -123,7 +123,7 @@ class TestIntakeQueue:
         enqueue_intake(db, system.id, None, "batch1", {
             "object_type": "record", "external_ref": "EXT-001",
             "data_subject_type": "employee",
-        })
+        }, org_id=1)
 
         result = process_intake_queue(db, 10)
         assert result["processed"] == 1
@@ -154,13 +154,13 @@ class TestConsentSignals:
         db.add(record)
         db.commit()
 
-        result = record_consent_signal(db, system.id, "CONSENT-001", "withdrawal")
+        result = record_consent_signal(db, system.id, "CONSENT-001", "withdrawal", org_id=1)
         assert result["matched"] is True
         assert result["record_id"] is not None
 
     def test_consent_signal_no_match(self, db):
         system = _seed_system(db)
-        result = record_consent_signal(db, system.id, "NOMATCH-001", "withdrawal")
+        result = record_consent_signal(db, system.id, "NOMATCH-001", "withdrawal", org_id=1)
         assert result["matched"] is False
 
     def test_api_consent_signal_endpoint(self, db, client, auth_user):

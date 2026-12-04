@@ -1717,79 +1717,95 @@ def dismiss_onboarding_notifications(db: Session, org_id: int, user_id: int) -> 
 #   Audit Chain Integrity Verification
 # ═══════════════════════════════════════════════════════════════════════════
 
-def verify_audit_chain(db: Session, org_id: int = None, limit: int = 5000) -> dict:
-    """
-    Verify the SHA-256 HMAC audit chain for an organisation's log entries.
-    P1 fix: Caps verification at `limit` most-recent logs for performance
-    (full chain verification is expensive on large tables).
-
-    Returns:
-        {
-            "ok": bool,                  # True if chain is intact
-            "verified_count": int,       # Number of entries verified
-            "first_broken_log_id": int,  # ID of first broken entry (or None)
-        }
-    """
+def _audit_row_hash_ok(entry, prev_hash: str) -> bool:
+    """Does the stored row_hash match the row's content linked to prev_hash? Accepts the
+    current format (with created_at) and the older one without it."""
     import hashlib as _hashlib
+    import json as _jj
 
-    # Walk the continuous cryptographic chain to maintain parent-child hash continuity
-    # The most recent `limit` entries, oldest first. (Taking the oldest `limit` meant that once
-    # the ledger passed that size, new entries were never checked.)
-    all_logs = list(reversed(db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()))
+    details_str = ""
+    if entry.details is not None:
+        details_str = entry.details if isinstance(entry.details, str) else             _jj.dumps(entry.details, sort_keys=True, ensure_ascii=False)
+    payload = "|".join([
+        str(entry.organization_id or ""),
+        entry.action or "",
+        entry.entity_type or "",
+        str(entry.entity_id) if entry.entity_id is not None else "",
+        str(entry.performed_by) if entry.performed_by is not None else "",
+        details_str,
+        str(entry.ip_address or ""),
+        prev_hash,
+    ])
+    if entry.row_hash == _hashlib.sha256(payload.encode("utf-8")).hexdigest():
+        return True
+    created_at_str = entry.created_at.strftime("%Y-%m-%d %H:%M:%S") if entry.created_at else ""
+    modern = payload + "|" + created_at_str
+    return entry.row_hash == _hashlib.sha256(modern.encode("utf-8")).hexdigest()
 
-    chain_ok = True
-    first_broken_id = None
-    prev_h = all_logs[0].prev_hash if all_logs and all_logs[0].prev_hash else ("0" * 64)
+
+def _verify_org_chain(db: Session, org_id: int, limit: int) -> dict:
+    """Walk one organisation's most recent `limit` entries, oldest first.
+
+    Each entry must link to the organisation's previous entry. Entries written before the
+    ledger was split per organisation (December 2026) linked to the newest entry of *any*
+    organisation; such a link is accepted only until the organisation's first per-organisation
+    link, so a deleted or edited entry is still caught in both eras."""
+    zero = "0" * 64
+    rows = list(reversed(
+        db.query(AuditLog).filter(AuditLog.organization_id == org_id)
+        .order_by(AuditLog.id.desc()).limit(limit).all()
+    ))
+
+    def global_previous(entry_id):
+        row = db.query(AuditLog.row_hash).filter(AuditLog.id < entry_id).order_by(AuditLog.id.desc()).first()
+        return (row[0] if row else None) or zero
+
+    expected = (rows[0].prev_hash or zero) if rows else zero
+    legacy_links_allowed = True
+    prev_id = None
     verified = 0
-
-    for entry in all_logs:
-        # Skip entries that were created before row_hash was implemented
-        if not entry.row_hash:
-            prev_h = prev_h  # chain continues from last known good hash
+    for entry in rows:
+        if not entry.row_hash:  # written before row hashes existed
             verified += 1
             continue
+        link = entry.prev_hash or zero
+        if link == expected:
+            # Directly adjacent ids: the global and per-organisation predecessor are the same
+            # row, so the link says nothing about which era it is from (and needs no query).
+            adjacent = prev_id is not None and prev_id == entry.id - 1
+            if legacy_links_allowed and not adjacent and link != global_previous(entry.id):
+                legacy_links_allowed = False
+        elif not (legacy_links_allowed and link == global_previous(entry.id)):
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id}
+        if not _audit_row_hash_ok(entry, link):
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id}
+        expected = entry.row_hash
+        prev_id = entry.id
+        verified += 1
+    return {"ok": True, "verified_count": verified, "first_broken_log_id": None}
 
-        import json as _jj
-        details_str = ""
-        if entry.details is not None:
-            if isinstance(entry.details, str):
-                details_str = entry.details
-            else:
-                details_str = _jj.dumps(entry.details, sort_keys=True, ensure_ascii=False)
 
-        payload = "|".join([
-            str(entry.organization_id or ""),
-            entry.action or "",
-            entry.entity_type or "",
-            str(entry.entity_id) if entry.entity_id is not None else "",
-            str(entry.performed_by) if entry.performed_by is not None else "",
-            details_str,
-            str(entry.ip_address or ""),
-            prev_h,
-        ])
-        # Legacy hash format (without created_at in payload)
-        computed = _hashlib.sha256(payload.encode("utf-8")).hexdigest()
+def verify_audit_chain(db: Session, org_id: int = None, limit: int = 5000) -> dict:
+    """Verify the audit hash chain of one organisation (its most recent `limit` entries), or,
+    with org_id None, of every organisation (``broken_organisations`` lists the failures).
 
-        if entry.row_hash != computed:
-            # Try modern format with created_at appended
-            created_at_str = entry.created_at.strftime("%Y-%m-%d %H:%M:%S") if entry.created_at else ""
-            payload_modern = payload + "|" + created_at_str
-            computed_modern = _hashlib.sha256(payload_modern.encode("utf-8")).hexdigest()
-            if entry.row_hash != computed_modern:
-                chain_ok = False
-                first_broken_id = entry.id
-                break
-
-        prev_h = entry.row_hash
-        if org_id is None or entry.organization_id == org_id:
-            verified += 1
-
-    return {
-        # New structured keys (used by API endpoints and P1 fix in app_pages.py)
-        "ok": chain_ok,
-        "verified_count": verified,
-        "first_broken_log_id": first_broken_id,
-        # Backward-compatible keys (required by existing tests)
-        "checked": verified,
-        "broken_at": first_broken_id,
-    }
+    Returns {"ok", "verified_count", "first_broken_log_id", plus the older keys
+    "checked" and "broken_at"}."""
+    if org_id is not None:
+        result = _verify_org_chain(db, org_id, limit)
+        broken_orgs = [] if result["ok"] else [org_id]
+    else:
+        result = {"ok": True, "verified_count": 0, "first_broken_log_id": None}
+        broken_orgs = []
+        for (oid,) in db.query(AuditLog.organization_id).distinct().order_by(AuditLog.organization_id).all():
+            part = _verify_org_chain(db, oid, limit)
+            result["verified_count"] += part["verified_count"]
+            if not part["ok"]:
+                broken_orgs.append(oid)
+                result["ok"] = False
+                if result["first_broken_log_id"] is None:
+                    result["first_broken_log_id"] = part["first_broken_log_id"]
+    result["broken_organisations"] = broken_orgs
+    result["checked"] = result["verified_count"]
+    result["broken_at"] = result["first_broken_log_id"]
+    return result

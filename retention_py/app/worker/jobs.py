@@ -6,6 +6,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
+from app.models import Organization
 from app.worker.runner import Job
 
 log = logging.getLogger("safedata.worker")
@@ -59,25 +60,36 @@ def _intake(db: Session) -> dict:
     return enterprise.process_intake_queue(db, 100)
 
 
-def _audit_chain(db: Session) -> dict:
-    from app.engine import notify_role, verify_audit_chain
-    from app.models import Organization
+def _consent_retry(db: Session) -> dict:
+    """Withdrawals that arrived before their record was synced are matched once it exists."""
+    from app import enterprise
 
-    result = verify_audit_chain(db)
-    if not result.get("ok"):
-        broken = result.get("first_broken_log_id")
-        for (org_id,) in db.query(Organization.id).all():
+    return {"matched": enterprise.retry_unmatched_consent_signals(db)}
+
+
+def _audit_chain(db: Session) -> dict:
+    """Verify every organisation's own ledger; only an organisation whose chain broke is told."""
+    from app.engine import notify_role, verify_audit_chain
+
+    broken = {}
+    verified = 0
+    for (org_id,) in db.query(Organization.id).order_by(Organization.id).all():
+        result = verify_audit_chain(db, org_id=org_id)
+        verified += result.get("verified_count", 0)
+        if not result.get("ok"):
+            broken[org_id] = result.get("first_broken_log_id")
             notify_role(
                 db,
                 org_id,
                 ["admin", "dpo"],
                 "security_alert",
                 "CRITICAL: Audit Ledger Tamper Alert",
-                f"Cryptographic audit chain verification failed at entry #{broken}. "
+                f"Cryptographic audit chain verification failed at entry #{broken[org_id]}. "
                 "Immediate compliance review required.",
             )
-        raise RuntimeError(f"audit chain broken at {broken}")
-    return {"verified": result.get("verified_count", 0)}
+    if broken:
+        raise RuntimeError(f"audit chain broken for organisations {sorted(broken)}")
+    return {"verified": verified}
 
 
 JOBS: list[Job] = [
@@ -86,5 +98,6 @@ JOBS: list[Job] = [
     Job("backup", 86400, _backup),
     Job("dispatch", 600, _dispatch),
     Job("intake", 300, _intake),
+    Job("consent_retry", 900, _consent_retry),
     Job("audit_chain", 21600, _audit_chain),
 ]
