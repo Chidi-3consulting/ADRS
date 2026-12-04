@@ -75,8 +75,7 @@ def test_backup_is_encrypted_and_restorable(db, tmp_path, monkeypatch):
         assert decrypted.startswith(b"PGDMP")
 
 
-def test_attachment_upload_and_download_use_storage(client, db, auth_user, tmp_path, monkeypatch):
-    from app.auth import build_session_data, serializer
+def test_attachment_upload_and_download_use_storage(client, db, auth_user, login_as, tmp_path, monkeypatch):
     from app.models import Attachment, DataCategory, DataRecord, Organization
 
     storage = LocalStorage(str(tmp_path))
@@ -89,7 +88,7 @@ def test_attachment_upload_and_download_use_storage(client, db, auth_user, tmp_p
     db.commit()
     auth_user.email_verified_at = auth_user.created_at
     db.commit()
-    client.cookies.set("SafeData_session", serializer.dumps(build_session_data(auth_user, db.get(Organization, 1))))
+    login_as(client, auth_user)
     pdf = b"%PDF-1.4\n%test\n"
     r = client.post(
         f"/attachments/upload/{rec.id}", files={"file": ("e.pdf", pdf, "application/pdf")}, follow_redirects=False
@@ -223,8 +222,7 @@ def test_production_local_storage_requires_explicit_persistent_opt_in(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
-def test_download_non_latin_filename(client, db, auth_user, tmp_path, monkeypatch):
-    from app.auth import build_session_data, serializer
+def test_download_non_latin_filename(client, db, auth_user, login_as, tmp_path, monkeypatch):
     from app.models import Attachment, DataCategory, DataRecord, Organization
 
     storage = LocalStorage(str(tmp_path))
@@ -237,7 +235,7 @@ def test_download_non_latin_filename(client, db, auth_user, tmp_path, monkeypatc
     db.commit()
     auth_user.email_verified_at = auth_user.created_at
     db.commit()
-    client.cookies.set("SafeData_session", serializer.dumps(build_session_data(auth_user, db.get(Organization, 1))))
+    login_as(client, auth_user)
     pdf = b"%PDF-1.4\n%test\n"
     r = client.post(
         f"/attachments/upload/{rec.id}", files={"file": ("报告.pdf", pdf, "application/pdf")}, follow_redirects=False

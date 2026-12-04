@@ -9,13 +9,14 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import middleware
-from app.auth import hash_password, serializer
+from app.auth import hash_password
 from app.core.clock import business_date, business_today
 from app.engine import calculate_retention_end_date, run_retention_checks
 from app.models import (
     ApiKey, AuditLog, CategoryRetentionRule, ConnectedSystem, DataCategory, DataRecord,
-    IntegrationLog, PasswordReset, User,
+    IntegrationLog, Membership, PasswordReset, User, UserSession,
 )
+from app.domain.org.memberships import FROM_LEGACY, grant
 
 PW = "Correct-Horse-9-Battery"
 TODAY = business_today()
@@ -28,6 +29,7 @@ def _user(db, role="admin", email=None, **kw):
              email_verified_at=datetime(2026, 1, 1), **kw)
     db.add(u)
     db.commit()
+    grant(db, u.id, 1, FROM_LEGACY[role])
     return u
 
 
@@ -89,9 +91,9 @@ def test_public_path_matching_is_not_a_prefix_of_everything():
 def test_idle_session_is_signed_out(client, db):
     _user(db)
     _login(client, "admin@t.local")
-    data = serializer.loads(client.cookies.get("SafeData_session"))
-    data["last_activity"] = time.time() - 3 * 3600
-    client.cookies.set("SafeData_session", serializer.dumps(data))
+    row = db.query(UserSession).one()
+    row.last_seen_at = datetime.utcnow() - timedelta(hours=3)
+    db.commit()
     r = client.get("/dashboard", follow_redirects=False)
     assert r.status_code == 303 and "/login" in r.headers["location"]
 
@@ -100,7 +102,7 @@ def test_demoted_or_deactivated_user_loses_access_at_once(client, db):
     u = _user(db)
     _login(client, "admin@t.local")
     assert client.get("/users", follow_redirects=False).status_code == 200
-    u.role = "data_owner"
+    db.query(Membership).filter_by(user_id=u.id).update({"role": "data_owner"})
     db.commit()
     assert client.get("/users", follow_redirects=False).status_code == 403
     u.is_active = False
@@ -150,7 +152,7 @@ def test_post_without_csrf_token_is_rejected_when_enforced(client, db, monkeypat
     monkeypatch.setattr(middleware, "APP_ENV", "production")
     r = client.post("/notifications/read-all", follow_redirects=False)
     assert r.status_code == 403
-    token = serializer.loads(client.cookies.get("SafeData_session"))["csrf_token"]
+    token = db.query(UserSession).one().data["csrf_token"]
     r = client.post("/notifications/read-all", data={"csrf_token": token}, follow_redirects=False)
     assert r.status_code == 303
 

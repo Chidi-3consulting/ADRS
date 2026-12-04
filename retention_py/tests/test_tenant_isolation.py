@@ -29,6 +29,8 @@ def _staff(db, org_id, email, role="admin"):
              role=role, is_active=True)
     db.add(u)
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, u.id, org_id, FROM_LEGACY[role])
     return u
 
 

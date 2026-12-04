@@ -17,6 +17,8 @@ def _owner(db, role="dpo", email="owner@t.local"):
              is_active=True, must_change_password=False, email_verified_at=datetime(2026, 1, 1))
     db.add(u)
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, u.id, 1, FROM_LEGACY[role])
     return u
 
 

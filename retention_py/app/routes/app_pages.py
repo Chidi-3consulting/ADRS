@@ -26,6 +26,7 @@ from app.models import (
     IntakeQueue, DisposalDispatch, IntegrationLog, WebhookEndpoint,
     AutoCategorizationRule, FieldMapping, OrganizationInvitation
 )
+from app.core.sessions import active_for as active_sessions
 from app.auth import get_session, hash_password, verify_password, set_session, encrypt_totp_secret, decrypt_totp_secret
 from app.config import APP_URL
 from app.helpers import get_country_regulation_labels, get_framework_badge, send_system_email, log_audit
@@ -364,6 +365,8 @@ def create_user(
     )
     db.add(new_user)
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, new_user.id, org_id, FROM_LEGACY[role], by=session["user_id"])
     log_audit(db, org_id, "user_created", "user", new_user.id, session["user_id"],
               {"email": email, "role": role}, request.client.host if request.client else None)
     return RedirectResponse(url="/users", status_code=303)
@@ -466,6 +469,8 @@ def handle_accept_invite(
     db.add(user)
     invite.accepted_at = datetime.now(timezone.utc)
     db.commit()
+    from app.domain.org.memberships import FROM_LEGACY, grant
+    grant(db, user.id, invite.organization_id, FROM_LEGACY.get(invite.role, "data_owner"), by=invite.invited_by)
     log_audit(db, invite.organization_id, "invitation_accepted", "user", user.id, user.id,
               {"email": invite.email, "role": invite.role}, request.client.host if request.client else None)
 
@@ -795,7 +800,21 @@ def view_profile(request: Request, db: Session = Depends(get_db)):
         "page_title": "My Profile",
         "active_nav": "profile",
         "user": user,
+        "active_sessions": active_sessions(db, user.id),
+        "current_sid": session.get("_sid"),
     }))
+
+
+@router.post("/profile/sessions/revoke-others")
+def revoke_other_sessions(request: Request, db: Session = Depends(get_db)):
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    from app.core.sessions import revoke_all
+    n = revoke_all(db, session["user_id"], except_sid=session.get("_sid"))
+    log_audit(db, session["org_id"], "sessions_revoked", "user", session["user_id"], session["user_id"],
+              {"count": n}, request.client.host if request.client else None)
+    return RedirectResponse(url="/profile?sessions_revoked=1#devices", status_code=303)
 
 
 @router.post("/profile")

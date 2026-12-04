@@ -159,7 +159,7 @@ def handle_login(
     log_audit(db, org.id, "login_success", "user", user.id, user.id, {"email": email, "role": user.role}, ip)
 
     redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, session_data)
+    set_session(redir, session_data, request)
     return redir
 
 
@@ -235,7 +235,7 @@ def handle_2fa(
         log_audit(db, org.id, "2fa_login_success", "user", user.id, user.id, {"email": user.email}, ip)
 
         redir = RedirectResponse(url="/dashboard", status_code=303)
-        set_session(redir, session_data)
+        set_session(redir, session_data, request)
         return redir
 
     record_login_attempt(db, user.email, ip, success=False)
@@ -504,6 +504,8 @@ def handle_register(
     db.add(org)
     db.commit()
     db.refresh(org)
+    from app.domain.org.structure import create_default_entity
+    create_default_entity(db, org)
 
     provision_org_categories(db, org.id, country)
 
@@ -520,6 +522,8 @@ def handle_register(
     db.add(user)
     db.commit()
     db.refresh(user)
+    from app.domain.org.memberships import grant
+    grant(db, user.id, org.id, "owner")
 
     ip = request.client.host if request.client else "127.0.0.1"
     record_login_attempt(db, email, ip, success=True)
@@ -555,7 +559,7 @@ def handle_register(
     session_data = build_session_data(user, org)
 
     redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, session_data)
+    set_session(redir, session_data, request)
     return redir
 
 
@@ -566,6 +570,9 @@ def handle_logout(request: Request, response: Response, db: Session = Depends(ge
     if session and "user_id" in session:
         ip = request.client.host if request.client else "127.0.0.1"
         log_audit(db, session.get("org_id", 1), "user_logout", "user", session["user_id"], session["user_id"], {"name": session.get("user_name")}, ip)
+        if session.get("_sid"):
+            from app.core.sessions import revoke
+            revoke(db, session["_sid"])
     redir = RedirectResponse(url="/", status_code=303)
     clear_session(redir)
     return redir
@@ -707,6 +714,8 @@ def handle_setup(
     db.add(org)
     db.commit()
     db.refresh(org)
+    from app.domain.org.structure import create_default_entity
+    create_default_entity(db, org)
 
     # Create admin user
     admin = User(
@@ -721,6 +730,8 @@ def handle_setup(
     db.add(admin)
     db.commit()
     db.refresh(admin)
+    from app.domain.org.memberships import grant
+    grant(db, admin.id, org.id, "owner")
 
     # System settings
     db.add(SystemSetting(setting_key="white_label_name", setting_value=org_name))
@@ -737,5 +748,5 @@ def handle_setup(
 
     session_data = build_session_data(admin, org)
     redir = RedirectResponse(url="/dashboard", status_code=303)
-    set_session(redir, session_data)
+    set_session(redir, session_data, request)
     return redir

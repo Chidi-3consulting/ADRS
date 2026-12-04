@@ -158,6 +158,8 @@ def cmd_create_admin(args) -> int:
             action = "Reset"
         db.commit()
         db.refresh(user)
+        from app.domain.org.memberships import grant
+        grant(db, user.id, user.organization_id, "owner")
         record_password_history(db, user.id, pwd_hash)
 
         print()

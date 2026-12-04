@@ -862,6 +862,13 @@ def run_housekeeping(db: Session) -> dict:
         ).delete(synchronize_session=False)
         results["read_notifications"] = count
 
+        # Prune sign-in sessions unused for 30 days (revoked or long expired)
+        from app.models import UserSession
+        count = db.query(UserSession).filter(
+            UserSession.last_seen_at < _now - timedelta(days=30)
+        ).delete(synchronize_session=False)
+        results["sessions"] = count
+
         db.commit()
     except Exception:
         try:

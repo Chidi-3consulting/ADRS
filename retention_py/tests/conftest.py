@@ -70,8 +70,11 @@ def entity_id(db):
 def client(db):
     def override_get_db():
         yield db
+    from app.core import sessions
     app.dependency_overrides[get_db] = override_get_db
+    sessions._provider = lambda: db
     yield TestClient(app)
+    sessions._provider = None
     app.dependency_overrides.pop(get_db, None)
 
 
@@ -82,9 +85,47 @@ def auth_user(db):
     db.add(user)
     db.commit()
     db.refresh(user)
+    from app.domain.org.memberships import grant
+    grant(db, user.id, 1, "admin")
     return user
 
 
 @pytest.fixture
 def auth_header(auth_user):
     return auth_user
+
+
+@pytest.fixture
+def login_as(db):
+    """Sign a test client in as a user without going through the login form."""
+    from app.core import sessions
+    sessions._provider = lambda: db
+
+    def _login(client, user, org_id=None):
+        org = db.get(Organization, org_id or user.organization_id)
+        client.cookies.set(sessions.AUTH_COOKIE, sessions.create_for_test(db, user, org))
+    return _login
+
+
+@pytest.fixture
+def make_user(db):
+    """A verified, active user holding one role through a membership (legacy User.role in step)."""
+    import itertools
+
+    from app.core.clock import utcnow
+    from app.core.permissions import LEGACY_ROLE
+    from app.models import Membership
+    counter = itertools.count(1)
+
+    def _make(role="owner", email=None, org_id=1, scope_type="group", scope_id=None, password="Xyq9$mNpL2!k"):
+        u = User(organization_id=org_id, name=f"{role} {next(counter)}",
+                 email=email or f"{role}-{next(counter)}@test.local",
+                 password_hash=hash_password(password), role=LEGACY_ROLE[role], is_active=True,
+                 email_verified_at=utcnow())
+        db.add(u)
+        db.commit()
+        db.add(Membership(user_id=u.id, organization_id=org_id, scope_type=scope_type,
+                          scope_id=scope_id if scope_id is not None else org_id, role=role))
+        db.commit()
+        return u
+    return _make
