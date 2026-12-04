@@ -19,7 +19,8 @@ class Organization(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(255), nullable=False)
     slug = Column(String(100), unique=True, nullable=False)
-    primary_domain = Column(String(255), unique=True, nullable=False)
+    # Not unique: ownership is proven per domain (entity_domains), not by signing up first.
+    primary_domain = Column(String(255), nullable=False, index=True)
     country = Column(String(2), nullable=True)
     tier = Column(Enum("core", "enterprise"), default="core", nullable=False)
     status = Column(Enum("active", "trial", "suspended"), default="trial", nullable=False)

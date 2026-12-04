@@ -133,3 +133,11 @@ def make_user(db):
         db.commit()
         return u
     return _make
+
+
+def confirm_email(db, email):
+    """Stand-in for clicking the link in the sign-up confirmation email."""
+    from app.core.clock import utcnow
+    user = db.query(User).filter(User.email == email.lower()).one()
+    user.email_verified_at = utcnow()
+    db.commit()

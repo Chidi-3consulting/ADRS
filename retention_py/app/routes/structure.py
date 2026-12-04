@@ -110,3 +110,91 @@ def delete_unit(unit_id: int, request: Request, db: Session = Depends(get_db),
     db.commit()
     log_audit(db, ctx.org_id, "unit_deleted", "unit", unit_id, ctx.user_id, {"name": name}, _ip(request))
     return RedirectResponse(url="/structure", status_code=303)
+
+
+# ── Domains ──────────────────────────────────────────────────────────────────
+
+def _domains_ctx(request: Request, db: Session, ctx: Ctx, **extra) -> dict:
+    from app.domain.org.domains import EMAIL_LOCAL_PARTS, TXT_PREFIX
+    from app.models import EntityDomain
+    base = _page_ctx(request, db, ctx)
+    base.update({
+        "page_title": "Domains", "active_nav": "domains",
+        "domains": db.query(EntityDomain).filter(EntityDomain.organization_id == ctx.org_id)
+                     .order_by(EntityDomain.status.desc(), EntityDomain.domain).all(),
+        "entity_names": {e.id: e.name for e in base["entities"]},
+        "mailboxes": EMAIL_LOCAL_PARTS, "txt_prefix": TXT_PREFIX,
+        "new_token": None, "new_domain": None, "error": None, "notice": None,
+    })
+    base.update(extra)
+    return base
+
+
+def _own_domain(db: Session, ctx: Ctx, domain_id: int):
+    from app.models import EntityDomain
+    row = db.query(EntityDomain).filter(EntityDomain.id == domain_id,
+                                        EntityDomain.organization_id == ctx.org_id).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Domain not found")
+    return row
+
+
+@router.get("/domains", response_class=HTMLResponse)
+def view_domains(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("domains.manage"))):
+    return templates.TemplateResponse(request=request, name="domains.html", context=_domains_ctx(request, db, ctx))
+
+
+@router.post("/domains/claim", response_class=HTMLResponse)
+def claim_domain(request: Request, domain: str = Form(...), entity_id: int = Form(0), db: Session = Depends(get_db),
+                 ctx: Ctx = Depends(require("domains.manage"))):
+    from app.domain.org import domains as dom
+    eid = entity_id or ctx.default_entity_id
+    if eid not in ctx.entity_ids:
+        raise HTTPException(status_code=404, detail="Company not found")
+    name = dom.normalise(domain)
+    if not dom.is_valid(name):
+        return templates.TemplateResponse(request=request, name="domains.html", status_code=422,
+                                          context=_domains_ctx(request, db, ctx, error="Enter a domain such as company.com."))
+    try:
+        row, token = dom.claim(db, ctx.org_id, eid, name)
+    except dom.DomainTaken:
+        return templates.TemplateResponse(request=request, name="domains.html", status_code=409, context=_domains_ctx(
+            request, db, ctx, error=f"{name} is already verified by another organisation on SafeData. "
+                                    "Contact support@safedata.3consult-ng.com if you believe this is wrong."))
+    log_audit(db, ctx.org_id, "domain_claimed", "entity_domain", row.id, ctx.user_id, {"domain": name}, _ip(request))
+    # The raw token is shown only now; it is stored hashed. Claiming again issues a new one.
+    return templates.TemplateResponse(request=request, name="domains.html",
+                                      context=_domains_ctx(request, db, ctx, new_token=dom.dns_txt_value(token),
+                                                           new_domain=name))
+
+
+@router.post("/domains/{domain_id}/verify-dns", response_class=HTMLResponse)
+def verify_domain_dns(domain_id: int, request: Request, db: Session = Depends(get_db),
+                      ctx: Ctx = Depends(require("domains.manage"))):
+    from app.domain.org import domains as dom
+    row = _own_domain(db, ctx, domain_id)
+    ok = dom.verify_dns(db, row, resolver=dom._resolver())
+    if ok:
+        log_audit(db, ctx.org_id, "domain_verified", "entity_domain", row.id, ctx.user_id,
+                  {"domain": row.domain, "method": "dns"}, _ip(request))
+    return templates.TemplateResponse(request=request, name="domains.html", context=_domains_ctx(
+        request, db, ctx,
+        notice=f"{row.domain} is verified." if ok else None,
+        error=None if ok else f"No matching TXT record found on {row.domain} yet. DNS changes can take up to an "
+                              "hour to appear; try again later."))
+
+
+@router.post("/domains/{domain_id}/send-email")
+def send_domain_email(domain_id: int, request: Request, local_part: str = Form(...), db: Session = Depends(get_db),
+                      ctx: Ctx = Depends(require("domains.manage"))):
+    from app.domain.org import domains as dom
+    row = _own_domain(db, ctx, domain_id)
+    if row.status == "verified":
+        return RedirectResponse(url="/domains", status_code=303)
+    try:
+        dom.send_email_challenge(db, row, local_part)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Choose one of the listed mailboxes")
+    log_audit(db, ctx.org_id, "domain_email_sent", "entity_domain", row.id, ctx.user_id,
+              {"domain": row.domain, "mailbox": local_part}, _ip(request))
+    return RedirectResponse(url="/domains?sent=1", status_code=303)

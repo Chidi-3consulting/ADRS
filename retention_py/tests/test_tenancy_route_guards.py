@@ -24,6 +24,7 @@ GET_EXPECT = {
     "/admin/retention": {"owner", "admin"},
     "/billing": {"owner"},
     "/structure": {"owner", "admin"},
+    "/domains": {"owner", "admin"},
 }
 
 

@@ -216,7 +216,7 @@ def _constant_time_compare(a: str, b: str) -> bool:
 PUBLIC_PATHS = (
     "/", "/login", "/register", "/logout", "/forgot_password", "/reset_password",
     "/signup", "/legal", "/healthz", "/health", "/verify_email", "/setup",
-    "/invite/accept", "/static/", "/api/", "/openapi.json",
+    "/invite/accept", "/domains/verify", "/static/", "/api/", "/openapi.json",
     "/api/docs", "/api/redoc", "/webhooks/", "/landing",
 )
 

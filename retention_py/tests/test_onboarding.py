@@ -4,6 +4,7 @@ Validates:
 1. Dynamic category provisioning across all continents (Nigeria, UK, US, EU, Brazil, South Africa, Kenya, India, UAE, Canada, Australia, Egypt, and global fallback).
 2. End-to-end registration, login, dashboard rendering, category verification, and report generation for any country.
 """
+from conftest import confirm_email
 import pytest
 from app.helpers import provision_org_categories, get_country_regulations, get_country_regulation_labels, detect_visitor_currency, CATEGORY_SEEDS
 from app.models import DataCategory, Organization, User
@@ -165,6 +166,7 @@ def test_global_registration_and_end_to_end_journey(client, db, country_code, ex
         "password_confirm": password,
         "country": country_code
     }, follow_redirects=False)
+    confirm_email(db, email)
     assert res_reg.status_code == 303
 
     # 2. Login

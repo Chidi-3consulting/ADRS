@@ -128,12 +128,21 @@ def notify_role(
         "quarterly_review",
     }
 
-    users = db.query(User).filter(
-        User.organization_id == org_id,
+    # Recipients are whoever holds the role in this organisation now (memberships), including
+    # people whose home organisation is another one. Old role names are accepted:
+    # admin = Owner/Admin, dpo = Privacy Officer.
+    from app.models import Membership
+    wanted = set()
+    for r in roles:
+        wanted |= {"admin": {"owner", "admin"}, "dpo": {"privacy_officer"}}.get(r, {r})
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    users = db.query(User).join(Membership, Membership.user_id == User.id).filter(
+        Membership.organization_id == org_id,
+        Membership.role.in_(sorted(wanted)),
+        (Membership.expires_at.is_(None)) | (Membership.expires_at > now),
         User.is_active == True,
         User.deleted_at == None,
-        User.role.in_(roles),
-    ).all()
+    ).execution_options(skip_tenant_filter=True).distinct().all()
 
     count = 0
     for u in users:

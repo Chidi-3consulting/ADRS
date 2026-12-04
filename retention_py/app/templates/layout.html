@@ -117,6 +117,11 @@
         Companies and departments
       </a>
       {% endif %}
+      {% if can('domains.manage') %}
+      <a href="/domains" class="{{ 'active' if active_nav == 'domains' else '' }}">
+        Domains
+      </a>
+      {% endif %}
       {% if can('retention.run') %}
       <a href="/admin/retention" class="{{ 'active' if active_nav == 'admin_retention' else '' }}">
         Retention run

@@ -1,3 +1,4 @@
+from conftest import confirm_email
 from app.core.clock import business_today
 """
 Production Readiness & Feature Completeness Test Suite for SafeData.
@@ -26,6 +27,7 @@ def test_ropa_graceful_redirect(client, db):
         "password_confirm": "Xyq9$mNpL2!k",
         "country": "NG"
     })
+    confirm_email(db, "dpo@acmeglobal.com")
     client.post("/login", data={
         "email": "dpo@acmeglobal.com",
         "password": "Xyq9$mNpL2!k"
@@ -47,6 +49,7 @@ def test_processor_retention_tracking(client, db):
         "password_confirm": "Xyq9$mNpL2!k",
         "country": "NG"
     })
+    confirm_email(db, "admin@fintechcorp.com")
     client.post("/login", data={
         "email": "admin@fintechcorp.com",
         "password": "Xyq9$mNpL2!k"
@@ -107,6 +110,7 @@ def test_reports_time_range_and_exports(client, db):
         "password_confirm": "Xyq9$mNpL2!k",
         "country": "NG"
     })
+    confirm_email(db, "dpo@apexhealth.org")
     client.post("/login", data={
         "email": "dpo@apexhealth.org",
         "password": "Xyq9$mNpL2!k"
@@ -149,6 +153,7 @@ def test_notifications_workflow(client, db):
         "password_confirm": "Xyq9$mNpL2!k",
         "country": "NG"
     })
+    confirm_email(db, "admin@nordiclogistics.com")
     client.post("/login", data={
         "email": "admin@nordiclogistics.com",
         "password": "Xyq9$mNpL2!k"
@@ -207,6 +212,7 @@ def test_solution_manual_and_scorecard_engine(client, db):
         "password_confirm": "Xyq9$mNpL2!k",
         "country": "NG"
     })
+    confirm_email(db, "risk@nexusbank.com")
     client.post("/login", data={
         "email": "risk@nexusbank.com",
         "password": "Xyq9$mNpL2!k"
