@@ -298,24 +298,14 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
                 set_session(response, session)
                 return response
 
-            # Trial expiry check
-            sub_status = session.get("subscription_status", "active")
-            if sub_status == "trial":
-                trial_ends = session.get("trial_ends_at")
-                if trial_ends:
-                    from datetime import datetime
-                    try:
-                        if isinstance(trial_ends, str):
-                            ends_dt = datetime.fromisoformat(trial_ends)
-                        else:
-                            ends_dt = trial_ends
-                        if datetime.utcnow() > ends_dt:
-                            if not _path_is(path, "/billing", "/logout"):
-                                response = RedirectResponse(url="/billing?trial_expired=1", status_code=303)
-                                set_session(response, session)
-                                return response
-                    except Exception:
-                        pass
+            # Trial ended or subscription cancelled: only taking data out, paying and leaving
+            # (app/core/billing.py). Owners go to billing; everyone else is told who to ask.
+            from app.core.billing import allowed_when_locked
+            if session.get("billing_state") == "locked" and not allowed_when_locked(path, request.method):
+                dest = "/billing?locked=1" if "owner" in (session.get("roles") or []) else "/locked"
+                response = RedirectResponse(url=dest, status_code=303)
+                set_session(response, session)
+                return response
 
         # Continue with updated session
         response: Response = await call_next(request)

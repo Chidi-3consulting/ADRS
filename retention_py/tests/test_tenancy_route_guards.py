@@ -117,7 +117,7 @@ def test_every_signed_in_route_has_a_permission_guard():
     tenant_modules = {"dashboard", "categories", "records", "app_pages", "integrations_routes", "recalculations",
                       "retention_admin", "import_records", "ropa", "structure", "team"}
     # open to anyone signed in (or public), on purpose
-    allowed = {"/profile", "/profile/sessions/revoke-others", "/context/switch", "/invite/accept", "/legal",
+    allowed = {"/profile", "/profile/sessions/revoke-others", "/context/switch", "/invite/accept", "/legal", "/locked",
                "/import/sample"}
 
     def guarded(dep):

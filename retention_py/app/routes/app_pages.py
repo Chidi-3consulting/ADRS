@@ -1222,6 +1222,32 @@ def print_reports(
 # ═══════════════════════════════════════════════════════════════════════════
 #   BILLING & SUBSCRIPTION
 # ═══════════════════════════════════════════════════════════════════════════
+@router.get("/locked", response_class=HTMLResponse)
+def view_locked(request: Request, db: Session = Depends(get_db)):
+    """Shown to everyone but the Owners when the trial has ended or the subscription was cancelled."""
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    if session.get("billing_state") != "locked":
+        return RedirectResponse(url="/dashboard", status_code=303)
+    from app.core.clock import utcnow
+    from app.models import Membership
+    now = utcnow()
+    owner_ids = [m.user_id for m in db.query(Membership)
+                 .filter(Membership.organization_id == session["org_id"], Membership.role == "owner")
+                 .execution_options(skip_tenant_filter=True).all()
+                 if m.expires_at is None or m.expires_at > now]
+    owners = (db.query(User).filter(User.id.in_(owner_ids or [0]), User.is_active.is_(True),
+                                    User.deleted_at.is_(None)).order_by(User.name).all())
+    labels = get_country_regulation_labels(session.get("country", "OTHER"))
+    return templates.TemplateResponse(request=request, name="locked.html", context=_ctx(session, labels, {
+        "page_title": "Subscription ended",
+        "active_nav": "",
+        "owners": owners,
+        "cancelled": session.get("subscription_status") == "cancelled",
+    }))
+
+
 @router.get("/billing", response_class=HTMLResponse)
 def view_billing(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("billing.manage"))):
     session = get_session(request)

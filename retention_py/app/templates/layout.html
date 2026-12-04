@@ -219,6 +219,12 @@
           <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
       {% endif %}
+      {% if billing_state == 'past_due' %}
+        <div class="alert alert-warning" role="status">
+          This organisation's payment is overdue. Everything keeps working for now;
+          {% if can('billing.manage') %}<a href="/billing" class="alert-link">update the payment on the billing page</a>.{% else %}please let an Owner know.{% endif %}
+        </div>
+      {% endif %}
 
       {% block content %}{% endblock %}
     </div>

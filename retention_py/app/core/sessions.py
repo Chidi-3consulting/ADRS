@@ -29,7 +29,7 @@ _pre = URLSafeSerializer(SECRET_KEY, salt="SafeData-pre-session")
 _CLAIM_KEYS = frozenset({
     "user_id", "user_name", "email", "role", "roles", "org_id", "org_name", "org_domain", "org_status",
     "country", "is_platform_admin", "platform_role", "must_change_password", "twofa_enabled",
-    "email_verified", "subscription_status", "trial_ends_at", "billing_mode", "_sid",
+    "email_verified", "subscription_status", "trial_ends_at", "billing_mode", "billing_state", "_sid",
 })
 _TOUCH_EVERY = 60  # seconds between last_seen_at writes
 
@@ -62,6 +62,7 @@ def live_roles(db, user_id: int, org_id: int) -> list[str]:
 
 
 def claims_for(db, user, org) -> dict:
+    from app.core.billing import billing_state
     from app.core.platform import is_platform_staff
     roles = live_roles(db, user.id, org.id)
     top = next((r for r in ROLE_PRIORITY if r in roles), None)
@@ -77,6 +78,7 @@ def claims_for(db, user, org) -> dict:
         "subscription_status": org.subscription_status or "trial",
         "trial_ends_at": org.trial_ends_at.isoformat() if org.trial_ends_at else None,
         "billing_mode": org.billing_mode or "standard",
+        "billing_state": billing_state(org, utcnow()),
     }
 
 

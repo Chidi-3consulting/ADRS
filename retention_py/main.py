@@ -87,6 +87,7 @@ def _patched_template_response(self, request, name, context=None, *args, **kwarg
             groups = []
         context.setdefault("my_groups", groups if len(groups) > 1 else [])
         context.setdefault("current_org_id", session.get("org_id"))
+        context.setdefault("billing_state", session.get("billing_state", "ok"))
         # Dynamically query unread notifications count for logged-in user
         # B5 fix: use try/finally to guarantee db_s.close() even on exceptions
         try:

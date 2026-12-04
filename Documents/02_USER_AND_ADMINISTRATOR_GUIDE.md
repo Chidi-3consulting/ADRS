@@ -244,4 +244,4 @@ SafeData includes an in-app notification centre accessible from the navigation b
 - **Absolute Timeout**: Sessions have a hard cap of **8 hours** regardless of activity.
 - **Expired sessions** redirect to `/login?expired=1`.
 - **CSRF Protection**: All form submissions require a valid CSRF token. API endpoints are exempt (they use Bearer token auth).
-- **Subscription Enforcement**: Organisations with `suspended` status or expired trials are redirected to `/billing`.
+- **Subscription Enforcement**: a suspended organisation is redirected to `/billing`. When the trial has ended or the subscription is cancelled, the workspace becomes read-only: Owners are sent to `/billing`, everyone else sees `/locked` (with the Owners' names), and everyone can still open reports, export records, download evidence, edit their profile, switch organisation and sign out. A failed payment (`past_due`) only shows a banner. 3Consulting's own organisation (`internal`) and complimentary access that has not ended are never locked.
