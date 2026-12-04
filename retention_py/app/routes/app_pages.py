@@ -356,6 +356,8 @@ def view_settings(
     db: Session = Depends(get_db),
     ctx: Ctx = Depends(require("settings.manage")),
 ):
+    if tab == "twofa":  # two-factor sign-in moved to each person's profile
+        return RedirectResponse(url="/profile/2fa", status_code=303)
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -403,32 +405,6 @@ def view_settings(
             "active_section": section,
             "fields": fields
         })
-
-    elif tab == "twofa":
-        user_id = session["user_id"]
-        user = db.query(User).filter(User.id == user_id).first()
-        context_data["user"] = user
-
-        if not user.twofa_enabled:
-            # Generate setup secret
-            setup_secret = session.get("2fa_setup_secret")
-            if not setup_secret:
-                from app.helpers import totp_generate_secret
-                setup_secret = totp_generate_secret()
-                # Store in session (in FastAPI session is usually client-side cookie via middleware, 
-                # but since set_session handles dict in request.state, we can check how get_session/set_session works in auth.py)
-                # Let's write the setup_secret to session dict.
-                session["2fa_setup_secret"] = setup_secret
-            
-            from app.helpers import totp_uri
-            totp_uri_val = totp_uri(setup_secret, user.email, "SafeData")
-            context_data["setup_secret"] = setup_secret
-            context_data["totp_uri"] = totp_uri_val
-
-        # If recovery codes were generated in POST, pass them
-        if "new_recovery_codes" in session:
-            context_data["new_recovery"] = session["new_recovery_codes"]
-            del session["new_recovery_codes"]
 
     # Retrieve error/success messages
     error_msg = session.pop("settings_error", None)
@@ -535,62 +511,6 @@ async def save_settings_post(request: Request, db: Session = Depends(get_db), ct
         redir = RedirectResponse(url=f"/settings?tab=general&sub_tab={sub_tab}&saved=1", status_code=303)
         set_session(redir, session)
         return redir
-
-    elif tab == "twofa":
-        action = form.get("action", "")
-        user = db.query(User).filter(User.id == user_id).first()
-
-        if action == "enable":
-            setup_secret = session.get("2fa_setup_secret", "")
-            code = str(form.get("code", "")).strip()
-
-            from app.helpers import totp_verify, generate_recovery_codes
-            if not setup_secret or not totp_verify(setup_secret, code):
-                session["settings_error"] = "Invalid verification code. Try again."
-                redir = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-                set_session(redir, session)
-                return redir
-
-            import json
-            rc = generate_recovery_codes(8)
-            user.twofa_enabled = True
-            user.twofa_secret = encrypt_totp_secret(setup_secret)
-            user.twofa_recovery = json.dumps(rc["hashed"])
-            db.commit()
-
-            log_audit(db, org_id, "user_updated", "user", user_id, user_id, {
-                "twofa": "enabled"
-            }, request.client.host if request.client else None)
-
-            # Store recovery codes in session so we show them once
-            session["new_recovery_codes"] = rc["plain"]
-            if "2fa_setup_secret" in session:
-                del session["2fa_setup_secret"]
-
-            redir = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-            set_session(redir, session)
-            return redir
-
-        elif action == "disable":
-            password = str(form.get("password", ""))
-            if not verify_password(password, user.password_hash):
-                session["settings_error"] = "Incorrect password."
-                redir = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-                set_session(redir, session)
-                return redir
-
-            user.twofa_enabled = False
-            user.twofa_secret = None
-            user.twofa_recovery = None
-            db.commit()
-
-            log_audit(db, org_id, "user_updated", "user", user_id, user_id, {
-                "twofa": "disabled"
-            }, request.client.host if request.client else None)
-
-            redir = RedirectResponse(url="/settings?tab=twofa&saved=1", status_code=303)
-            set_session(redir, session)
-            return redir
 
     return RedirectResponse(url="/settings", status_code=303)
 

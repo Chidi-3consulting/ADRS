@@ -116,7 +116,7 @@ Enforces multiple security policies on authenticated users:
 | **Absolute Timeout** | 8-hour hard cap → redirect to `/login?expired=1`, session cleared |
 | **Password Change** | Users with `must_change_password = True` → redirect to `/profile?required=1` |
 | **Email Verification** | Unverified users → redirect to `/verify_email` |
-| **2FA Enforcement** | Required roles without 2FA → redirect to `/settings?tab=twofa` |
+| **2FA Enforcement** | Owners and Administrators signed in with a password and without 2FA → redirect to `/profile/2fa?required=1` (`SAFEDATA_REQUIRE_ADMIN_2FA=0` switches it off) |
 | **Subscription Status** | Suspended orgs → redirect to `/billing?suspended=1` |
 | **Trial Expiry** | Expired trial → redirect to `/billing?trial_expired=1` |
 

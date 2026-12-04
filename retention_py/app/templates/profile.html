@@ -130,6 +130,20 @@
           {% endfor %}
         </div>
       </div>
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="twofa">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h6 fw-bold text-dark mb-0">Two-factor sign-in</h2>
+        </div>
+        <div class="card-body px-4 pb-4">
+          {% if user.twofa_enabled %}
+          <p class="small text-success fw-semibold mb-2">On: you sign in with your password and a code from your phone.</p>
+          <a href="/profile/2fa" class="btn btn-outline-secondary btn-sm">Manage</a>
+          {% else %}
+          <p class="small text-muted mb-2">Off. Add a code from an authenticator app to your sign-in.</p>
+          <a href="/profile/2fa" class="btn btn-primary btn-sm">Set up two-factor sign-in</a>
+          {% endif %}
+        </div>
+      </div>
       <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="devices">
         <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
           <h2 class="h6 fw-bold text-dark mb-0">Signed-in devices</h2>

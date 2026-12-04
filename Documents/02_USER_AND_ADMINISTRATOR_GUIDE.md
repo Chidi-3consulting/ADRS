@@ -89,12 +89,15 @@ account turns on two-factor sign-in. Other commands:
 - Users with `must_change_password = True` are forced to update their password before accessing any other page.
 
 ### 2.6 Two-Factor Authentication (2FA)
-1. Navigate to **Settings → Security** (`/settings?tab=twofa`).
-2. Click **Enable 2FA** to generate a TOTP secret.
-3. Scan the QR code with an authenticator app (Google Authenticator, Authy, etc.).
-4. Enter the 6-digit code to confirm setup.
-5. **8 recovery codes** are generated and displayed once — store them securely.
-6. If the organisation policy requires 2FA for certain roles, users are redirected to enable it on login.
+Every user can turn on two-factor sign-in.
+1. Open **My profile → Two-factor sign-in** (`/profile/2fa`).
+2. Scan the QR code with an authenticator app (Microsoft Authenticator, Google Authenticator, Authy).
+3. Enter the 6-digit code to confirm.
+4. **8 recovery codes** are shown once. Store them safely; each works once if you lose your phone.
+5. **Owners and Administrators must use 2FA**, at any scope. Until they set it up, every page sends them to
+   `/profile/2fa`, and they cannot turn it off. Signing in with Microsoft or Google leaves the second factor
+   to that provider. A deployment can switch the rule off with `SAFEDATA_REQUIRE_ADMIN_2FA=0`.
+6. Turning 2FA off needs a current code from the app, or a recovery code.
 
 ---
 

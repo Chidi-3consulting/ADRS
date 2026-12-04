@@ -6,7 +6,7 @@ Provides:
   2. CSRF token generation / validation for form submissions
   3. Session idle + absolute timeout enforcement
   4. Password-change enforcement (must_change_password redirect)
-  5. 2FA policy enforcement (require_2fa_roles redirect)
+  5. Two-factor sign-in required for Owners and Administrators (app/core/twofa_policy.py)
   6. Subscription/trial enforcement (redirect expired orgs to /billing)
   7. Email verification enforcement (redirect unverified to /verify_email)
   8. Request body size limiting (Gap 8)
@@ -280,15 +280,10 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
                 set_session(response, session)
                 return response
 
-        # ── Enforce 2FA policy (if configured) ──
-        if not session.get("twofa_enabled"):
-            require_2fa_roles = session.get("require_2fa_roles", "")
-            if require_2fa_roles:
-                roles = [r.strip() for r in require_2fa_roles.split(",") if r.strip()]
-                if session.get("role") in roles and not _path_is(path, "/settings", "/logout"):
-                    response = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-                    set_session(response, session)
-                    return response
+        # ── Owners and Administrators must use two-factor sign-in ──
+        from app.core.twofa_policy import must_set_up
+        if must_set_up(session) and not _path_is(path, "/profile", "/logout", "/verify_email", "/context/switch"):
+            return RedirectResponse(url="/profile/2fa?required=1", status_code=303)
 
         # ── Enforce subscription + trial expiry (Gap 11) ──
         if not session.get("is_platform_admin"):
