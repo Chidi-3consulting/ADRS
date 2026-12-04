@@ -1,6 +1,6 @@
 from sqlalchemy import (
-    Column, Integer, String, Text, ForeignKey, 
-    DateTime, Date, Boolean, JSON, func, Table
+    Column, Integer, String, Text, ForeignKey,
+    DateTime, Date, Boolean, JSON, func, Table, Index, UniqueConstraint, text
 )
 from sqlalchemy import Enum as _SAEnum
 from sqlalchemy.orm import relationship
@@ -29,6 +29,13 @@ class Organization(Base):
     paystack_customer_code = Column(String(100), nullable=True)
     enterprise_licence_key = Column(String(64), nullable=True)
     trial_ends_at = Column(DateTime, nullable=True)
+    # internal = 3Consulting's own group; complimentary = free until comp_ends_at.
+    billing_mode = Column(Enum("standard", "internal", "complimentary", name="org_billing_mode"),
+                          default="standard", server_default="standard", nullable=False)
+    comp_plan = Column(String(64), nullable=True)
+    comp_ends_at = Column(DateTime, nullable=True)
+    comp_reason = Column(String(255), nullable=True)
+    comp_granted_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
 
@@ -47,6 +54,7 @@ class User(Base):
     email_verified_at = Column(DateTime, nullable=True)
     verification_token_hash = Column(String(64), nullable=True)
     is_platform_admin = Column(Boolean, default=False, nullable=False)
+    platform_role = Column(Enum("platform_owner", "super_admin", "support", name="platform_role"), nullable=True)
     twofa_secret = Column(String(255), nullable=True)
     twofa_enabled = Column(Boolean, default=False, nullable=False)
     twofa_recovery = Column(JSON, nullable=True)
@@ -71,6 +79,7 @@ class DataCategory(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     retention_reason = Column(Text, nullable=True)
@@ -101,6 +110,8 @@ class DataCategory(Base):
 
     owner = relationship("User", foreign_keys=[owner_id])
     organization = relationship("Organization")
+    entity = relationship("Entity", foreign_keys=[entity_id])
+
 
 class CategoryRetentionRule(Base):
     __tablename__ = "category_retention_rules"
@@ -131,6 +142,8 @@ class DataRecord(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
+    unit_id = Column(Integer, ForeignKey("units.id", ondelete="SET NULL"), nullable=True, index=True)
     category_id = Column(Integer, ForeignKey("data_categories.id"), nullable=False)
     retention_rule_id = Column(Integer, ForeignKey("category_retention_rules.id", ondelete="SET NULL"), nullable=True)
     original_category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
@@ -172,6 +185,8 @@ class DataRecord(Base):
     rule = relationship("CategoryRetentionRule")
     organization = relationship("Organization")
     attachments = relationship("Attachment", back_populates="record", cascade="all, delete-orphan")
+    entity = relationship("Entity", foreign_keys=[entity_id])
+
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
@@ -367,6 +382,7 @@ class RopaEntry(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
     category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
     activity_name = Column(String(255), nullable=False)
     role_type = Column(Enum("controller", "processor"), default="controller", nullable=False)
@@ -390,6 +406,7 @@ class RopaEntry(Base):
     category = relationship("DataCategory")
     processors = relationship("RopaProcessor", back_populates="ropa_entry", cascade="all, delete-orphan")
     organization = relationship("Organization")
+    entity = relationship("Entity", foreign_keys=[entity_id])
 
 
 class RopaProcessor(Base):
@@ -417,6 +434,7 @@ class DpiaAssessment(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
     title = Column(String(255), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
     description = Column(Text, nullable=True)
@@ -433,12 +451,15 @@ class DpiaAssessment(Base):
     approved_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
+    entity = relationship("Entity", foreign_keys=[entity_id])
+
 
 class BreachIncident(Base):
     __tablename__ = "breach_incidents"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
     reference = Column(String(50), nullable=False)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
@@ -453,12 +474,15 @@ class BreachIncident(Base):
     reported_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
+    entity = relationship("Entity", foreign_keys=[entity_id])
+
 
 class ConsentReceipt(Base):
     __tablename__ = "consent_receipts"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
     record_id = Column(Integer, ForeignKey("data_records.id", ondelete="SET NULL"), nullable=True)
     data_subject_ref = Column(String(255), nullable=False)
     purpose = Column(String(255), nullable=False)
@@ -469,6 +493,8 @@ class ConsentReceipt(Base):
     receipt_hash = Column(String(64), nullable=False)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
+    entity = relationship("Entity", foreign_keys=[entity_id])
+
 
 class WebhookEndpoint(Base):
     __tablename__ = "webhook_endpoints"
@@ -655,3 +681,87 @@ class JobLock(Base):
     job_name = Column(String(64), primary_key=True)
     holder = Column(String(128), nullable=False)
     expires_at = Column(DateTime, nullable=False)
+
+
+# ── Group → Entity → Unit ────────────────────────────────────────────────────
+# An Organization is a Group (e.g. MTN Group). It holds Entities (MTN Nigeria, MTN Ghana),
+# each a legal company with its own country and DPO, and Entities hold Units (HR, Finance).
+
+class Entity(Base):
+    __tablename__ = "entities"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    legal_name = Column(String(255), nullable=True)
+    country = Column(String(2), nullable=False)
+    timezone = Column(String(64), nullable=False, default="UTC")
+    dpo_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status = Column(Enum("active", "archived", name="entity_status"), nullable=False, default="active")
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+
+
+class Unit(Base):
+    __tablename__ = "units"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+
+
+class EntityDomain(Base):
+    """A domain an entity claims. Pending claims never block anyone; a verified domain belongs
+    to exactly one group."""
+    __tablename__ = "entity_domains"
+    __table_args__ = (
+        Index("uq_verified_domain", "domain", unique=True,
+              sqlite_where=text("status = 'verified'"), postgresql_where=text("status = 'verified'")),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
+    domain = Column(String(255), nullable=False, index=True)
+    status = Column(Enum("pending", "verified", name="domain_status"), nullable=False, default="pending")
+    method = Column(Enum("dns", "email", "legacy", name="domain_method"), nullable=True)
+    token_hash = Column(String(64), nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+
+
+class Membership(Base):
+    """A role held at a scope: the whole group, one entity or one unit."""
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("user_id", "organization_id", "scope_type", "scope_id", "role",
+                                       name="uq_membership"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    scope_type = Column(Enum("group", "entity", "unit", name="membership_scope"), nullable=False)
+    scope_id = Column(Integer, nullable=False)
+    role = Column(Enum("owner", "admin", "privacy_officer", "data_owner", "contributor", "auditor", "viewer",
+                       name="membership_role"), nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+
+
+class UserSession(Base):
+    """A signed-in browser. The cookie holds a random token; this row holds its SHA-256."""
+    __tablename__ = "user_sessions"
+
+    id = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    data = Column(JSON, nullable=False, default=dict)
+    ip_address = Column(String(45), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False)
+    last_seen_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+
+
+import app.domain.org.integrity  # noqa: E402,F401  (fills and checks entity_id on every save)

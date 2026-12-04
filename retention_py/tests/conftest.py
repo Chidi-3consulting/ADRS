@@ -54,8 +54,16 @@ def db():
     session.add(SystemSetting(setting_key="setup_complete", setting_value="1"))
     session.commit()
     assert org.id == 1, "seed organisation must receive id 1"
+    from app.domain.org.structure import create_default_entity
+    session.info["test_entity_id"] = create_default_entity(session, org).id
     yield session
     session.close()
+
+
+@pytest.fixture
+def entity_id(db):
+    """The seed organisation's default entity."""
+    return db.info["test_entity_id"]
 
 
 @pytest.fixture(scope="function")
