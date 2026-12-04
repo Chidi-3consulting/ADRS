@@ -23,12 +23,13 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 
 # ── List all ROPA entries (Redirected to Data Categories) ──
 @router.get("/ropa", response_class=HTMLResponse)
-def ropa_list(request: Request, db: Session = Depends(get_db)):
+def ropa_list(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("ropa.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -38,7 +39,7 @@ def ropa_list(request: Request, db: Session = Depends(get_db)):
 
 # ── Create ROPA entry form ──
 @router.get("/ropa/create", response_class=HTMLResponse)
-def ropa_create_form(request: Request, db: Session = Depends(get_db)):
+def ropa_create_form(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("ropa.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -87,6 +88,7 @@ def ropa_create(
     third_country_transfers: str = Form(""),
     retention_summary: str = Form(""),
     security_measures: str = Form(""),
+    ctx: Ctx = Depends(require("ropa.manage")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -125,7 +127,7 @@ def ropa_create(
 
 # ── View ROPA entry ──
 @router.get("/ropa/{entry_id}", response_class=HTMLResponse)
-def ropa_view(entry_id: int, request: Request, db: Session = Depends(get_db)):
+def ropa_view(entry_id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("ropa.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -160,7 +162,7 @@ def ropa_view(entry_id: int, request: Request, db: Session = Depends(get_db)):
 
 # ── Edit ROPA entry form ──
 @router.get("/ropa/{entry_id}/edit", response_class=HTMLResponse)
-def ropa_edit_form(entry_id: int, request: Request, db: Session = Depends(get_db)):
+def ropa_edit_form(entry_id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("ropa.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -217,6 +219,7 @@ def ropa_edit(
     third_country_transfers: str = Form(""),
     retention_summary: str = Form(""),
     security_measures: str = Form(""),
+    ctx: Ctx = Depends(require("ropa.manage")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -267,6 +270,7 @@ def ropa_add_processor(
     security_measures: str = Form(""),
     sub_processors: str = Form(""),
     contract_reference: str = Form(""),
+    ctx: Ctx = Depends(require("ropa.manage")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -304,7 +308,8 @@ def ropa_add_processor(
 # ── Delete processor sub-entry ──
 @router.post("/ropa/{entry_id}/processors/{proc_id}/delete")
 def ropa_delete_processor(entry_id: int, proc_id: int, request: Request,
-                          db: Session = Depends(get_db)):
+                          db: Session = Depends(get_db),
+                          ctx: Ctx = Depends(require("ropa.manage")),):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -327,7 +332,7 @@ def ropa_delete_processor(entry_id: int, proc_id: int, request: Request,
 
 # ── Export ROPA as CSV ──
 @router.get("/ropa/export/csv")
-def ropa_export_csv(request: Request, db: Session = Depends(get_db)):
+def ropa_export_csv(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("ropa.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)

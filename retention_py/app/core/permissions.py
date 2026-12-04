@@ -24,14 +24,16 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "records.view": _ALL,
     "records.create": _GOV | {"data_owner", "contributor"},
     "records.import": _GOV | {"data_owner", "contributor"},
-    "records.edit": _GOV | {"data_owner"},
-    "records.dispose.request": _GOV | {"data_owner"},
+    # Editing records and asking for disposal stay with governance roles, as before the
+    # scoped roles existed; widening them to data owners is a product decision.
+    "records.edit": _GOV,
+    "records.dispose.request": _GOV,
     "records.dispose.approve": _GOV,
     "records.legal_hold": _GOV,
     "records.reassign": _GOV,
     "records.export": _GOV | {"auditor"},
     "attachments.view": _GOV | {"auditor"},
-    "attachments.upload": _GOV | {"data_owner"},
+    "attachments.upload": _GOV,
     "categories.view": _ALL,
     "categories.manage": _GOV,
     "recalculations.manage": _GOV,
@@ -46,6 +48,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "domains.manage": _ADM,
     "settings.manage": _ADM,
     "integrations.manage": _ADM,
+    "retention.run": _ADM,
     "billing.manage": frozenset({"owner"}),
     "org.delete": frozenset({"owner"}),
 }

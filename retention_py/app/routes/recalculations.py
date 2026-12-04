@@ -16,7 +16,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 def _ctx(session, labels, extra: dict = {}):
     base = {
@@ -33,12 +34,10 @@ def _ctx(session, labels, extra: dict = {}):
     return base
 
 @router.get("/recalculations", response_class=HTMLResponse)
-def view_recalculations(request: Request, status: str = "pending", db: Session = Depends(get_db)):
+def view_recalculations(request: Request, status: str = "pending", db: Session = Depends(get_db), ctx: Ctx = Depends(require("recalculations.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session.get("role") not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -61,10 +60,11 @@ def handle_recalculation_action(
     id: int,
     request: Request,
     decision: str = Form(...),  # "recalculate" or "keep_original"
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("recalculations.manage")),
 ):
     session = get_session(request)
-    if not session or session.get("role") not in ("admin", "dpo"):
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]

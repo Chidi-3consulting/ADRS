@@ -20,7 +20,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 def _ctx(session, labels, extra: dict = {}):
     base = {
@@ -37,7 +38,7 @@ def _ctx(session, labels, extra: dict = {}):
     return base
 
 @router.get("/import", response_class=HTMLResponse)
-def view_import_page(request: Request, db: Session = Depends(get_db)):
+def view_import_page(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("records.import"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -57,7 +58,8 @@ def view_import_page(request: Request, db: Session = Depends(get_db)):
 async def handle_csv_import(
     request: Request,
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("records.import")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -154,7 +156,8 @@ async def handle_csv_import(
         imported_rows=imported_rows,
         skipped_rows=skipped_rows,
         error_rows=error_rows,
-        status="imported" if imported_rows > 0 else ("failed" if error_rows > 0 else "completed"),
+        # "validated": every row was checked and nothing new needed importing (empty file or all duplicates)
+        status="imported" if imported_rows > 0 else ("failed" if error_rows > 0 else "validated"),
         error_report=error_report,
         completed_at=datetime.utcnow()
     )
@@ -183,7 +186,7 @@ async def handle_csv_import(
     }))
 
 @router.get("/import/sample")
-def download_sample_csv():
+def download_sample_csv(ctx: Ctx = Depends(require("records.import"))):
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["record_reference", "category_name", "collection_date", "data_subject_type", "notes"])

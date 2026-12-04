@@ -25,7 +25,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 def _ctx(session, labels, extra: dict = {}):
     base = {
@@ -45,9 +46,9 @@ def _ctx(session, labels, extra: dict = {}):
 # CONNECTED SYSTEMS
 # ---------------------------------------------------------------------------
 @router.get("/integrations/systems", response_class=HTMLResponse)
-def list_connected_systems(request: Request, db: Session = Depends(get_db)):
+def list_connected_systems(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -61,9 +62,9 @@ def list_connected_systems(request: Request, db: Session = Depends(get_db)):
     }))
 
 @router.get("/integrations/systems/create", response_class=HTMLResponse)
-def view_create_system(request: Request, db: Session = Depends(get_db)):
+def view_create_system(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -80,10 +81,11 @@ def handle_create_system(
     system_type: str = Form("custom"),
     base_url: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("integrations.manage")),
 ):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -109,9 +111,9 @@ def handle_create_system(
     return RedirectResponse(url="/integrations/systems", status_code=303)
 
 @router.get("/integrations/systems/edit/{id}", response_class=HTMLResponse)
-def view_edit_system(id: int, request: Request, db: Session = Depends(get_db)):
+def view_edit_system(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -135,10 +137,11 @@ def handle_edit_system(
     base_url: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     is_active: bool = Form(False),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("integrations.manage")),
 ):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -164,9 +167,9 @@ def handle_edit_system(
 # API KEYS
 # ---------------------------------------------------------------------------
 @router.get("/integrations/keys", response_class=HTMLResponse)
-def list_api_keys(request: Request, db: Session = Depends(get_db)):
+def list_api_keys(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -180,9 +183,9 @@ def list_api_keys(request: Request, db: Session = Depends(get_db)):
     }))
 
 @router.get("/integrations/keys/create", response_class=HTMLResponse)
-def view_create_key(request: Request, db: Session = Depends(get_db)):
+def view_create_key(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -203,10 +206,11 @@ def handle_create_key(
     key_name: str = Form(...),
     rate_limit_per_min: int = Form(60),
     permissions: List[str] = Form(["ingest"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("integrations.manage")),
 ):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -251,9 +255,9 @@ def handle_create_key(
     }))
 
 @router.post("/integrations/keys/revoke/{id}")
-def handle_revoke_key(id: int, request: Request, db: Session = Depends(get_db)):
+def handle_revoke_key(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -270,9 +274,9 @@ def handle_revoke_key(id: int, request: Request, db: Session = Depends(get_db)):
 # FIELD MAPPINGS
 # ---------------------------------------------------------------------------
 @router.get("/integrations/mappings", response_class=HTMLResponse)
-def list_field_mappings(request: Request, db: Session = Depends(get_db)):
+def list_field_mappings(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -286,9 +290,9 @@ def list_field_mappings(request: Request, db: Session = Depends(get_db)):
     }))
 
 @router.get("/integrations/mappings/create", response_class=HTMLResponse)
-def view_create_mapping(request: Request, db: Session = Depends(get_db)):
+def view_create_mapping(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -324,10 +328,11 @@ def handle_create_mapping(
     SafeData_field: str = Form("record_reference"),
     transform: Optional[str] = Form(None),
     is_required: bool = Form(False),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("integrations.manage")),
 ):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -348,9 +353,9 @@ def handle_create_mapping(
     return RedirectResponse(url="/integrations/mappings", status_code=303)
 
 @router.post("/integrations/mappings/delete/{id}")
-def handle_delete_mapping(id: int, request: Request, db: Session = Depends(get_db)):
+def handle_delete_mapping(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -365,9 +370,9 @@ def handle_delete_mapping(id: int, request: Request, db: Session = Depends(get_d
 # AUTO-CATEGORIZATION RULES
 # ---------------------------------------------------------------------------
 @router.get("/integrations/rules", response_class=HTMLResponse)
-def list_auto_rules(request: Request, db: Session = Depends(get_db)):
+def list_auto_rules(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -381,9 +386,9 @@ def list_auto_rules(request: Request, db: Session = Depends(get_db)):
     }))
 
 @router.get("/integrations/rules/create", response_class=HTMLResponse)
-def view_create_rule(request: Request, db: Session = Depends(get_db)):
+def view_create_rule(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -408,10 +413,11 @@ def handle_create_rule(
     condition_value: Optional[str] = Form(None),
     category_id: int = Form(...),
     priority: int = Form(10),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("integrations.manage")),
 ):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -433,9 +439,9 @@ def handle_create_rule(
     return RedirectResponse(url="/integrations/rules", status_code=303)
 
 @router.post("/integrations/rules/delete/{id}")
-def handle_delete_rule(id: int, request: Request, db: Session = Depends(get_db)):
+def handle_delete_rule(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -450,9 +456,9 @@ def handle_delete_rule(id: int, request: Request, db: Session = Depends(get_db))
 # INTAKE QUEUE & DISPATCH & LOGS & TIER
 # ---------------------------------------------------------------------------
 @router.get("/integrations/queue", response_class=HTMLResponse)
-def view_intake_queue(request: Request, status: str = "", db: Session = Depends(get_db)):
+def view_intake_queue(request: Request, status: str = "", db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -470,9 +476,9 @@ def view_intake_queue(request: Request, status: str = "", db: Session = Depends(
     }))
 
 @router.get("/integrations/dispatch", response_class=HTMLResponse)
-def view_disposal_dispatch(request: Request, status: str = "", db: Session = Depends(get_db)):
+def view_disposal_dispatch(request: Request, status: str = "", db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -490,9 +496,9 @@ def view_disposal_dispatch(request: Request, status: str = "", db: Session = Dep
     }))
 
 @router.get("/integrations/logs", response_class=HTMLResponse)
-def view_integration_logs(request: Request, direction: str = "", status_code: Optional[int] = None, db: Session = Depends(get_db)):
+def view_integration_logs(request: Request, direction: str = "", status_code: Optional[int] = None, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -513,9 +519,9 @@ def view_integration_logs(request: Request, direction: str = "", status_code: Op
     }))
 
 @router.get("/integrations/tier", response_class=HTMLResponse)
-def view_tier_upgrade(request: Request, db: Session = Depends(get_db)):
+def view_tier_upgrade(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
-    if not session or session.get("role") != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]

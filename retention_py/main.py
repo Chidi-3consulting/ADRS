@@ -31,13 +31,37 @@ configure_logging(json_output=IS_PRODUCTION)
 _original_template_response = Jinja2Templates.TemplateResponse
 
 
+def _template_can(request, session):
+    """can('perm') in templates: the same permission map the route guards use."""
+    from app.core.permissions import PERMISSIONS
+    ctx = getattr(request.state, "ctx", None)
+    roles = set((session or {}).get("roles") or [])
+
+    def can(permission, entity_id=None, unit_id=None):
+        if permission not in PERMISSIONS:
+            return False
+        if ctx is not None:
+            return ctx.can(permission, entity_id=entity_id, unit_id=unit_id)
+        return any(r in PERMISSIONS[permission] for r in roles)
+    return can
+
+
+def _role_label(session):
+    from app.core.permissions import ROLE_LABELS, ROLE_PRIORITY
+    roles = session.get("roles") or []
+    top = next((r for r in ROLE_PRIORITY if r in roles), None)
+    return ROLE_LABELS.get(top, (session.get("role") or "").replace("_", " ").capitalize())
+
+
 def _patched_template_response(self, request, name, context=None, *args, **kwargs):
     if context is None:
         context = {}
     context["request"] = request
     session = get_session(request)
+    context.setdefault("can", _template_can(request, session))
     if session and "user_id" in session:
         context["is_platform_admin"] = session.get("is_platform_admin", False)
+        context.setdefault("role_label", _role_label(session))
         # Dynamically query unread notifications count for logged-in user
         # B5 fix: use try/finally to guarantee db_s.close() even on exceptions
         try:
@@ -243,6 +267,21 @@ async def not_found_handler(request: Request, exc):
             content="<h1>404 — Page Not Found</h1><p>The page you're looking for doesn't exist.</p>",
             status_code=404,
         )
+
+
+@app.exception_handler(403)
+async def forbidden_handler(request: Request, exc):
+    detail = getattr(exc, "detail", None) or "Permission denied"
+    if _is_api_request(request):
+        return JSONResponse(status_code=403, content={"error": "forbidden", "detail": detail})
+    try:
+        return _error_templates.TemplateResponse(
+            request=request, name="403.html",
+            context={"page_title": "Not Allowed — SafeData", "detail": detail},
+            status_code=403,
+        )
+    except Exception:
+        return HTMLResponse(content="<h1>403 — Not allowed</h1>", status_code=403)
 
 
 @app.exception_handler(500)

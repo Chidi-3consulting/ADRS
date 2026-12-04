@@ -38,7 +38,8 @@ templates = Jinja2Templates(directory=templates_path)
 templates.env.globals['get_framework_badge'] = get_framework_badge
 templates.env.globals['unread_notifications_count'] = 0
 
-router = APIRouter()
+from app.core.context import Ctx, require, tenant_context  # noqa: E402
+router = APIRouter(dependencies=[Depends(tenant_context)])
 
 VALID_ROLES = ("admin", "dpo", "data_owner")
 NUMERIC_SETTINGS = {
@@ -99,12 +100,10 @@ def _ctx(session, labels, extra: dict = None):
 #   AUDIT LOG
 # ═══════════════════════════════════════════════════════════════════════════
 @router.get("/audit", response_class=HTMLResponse)
-def view_audit_log(request: Request, page: int = 1, action: str = "", entity_type: str = "", q_search: str = "", start_date: str = "", end_date: str = "", db: Session = Depends(get_db)):
+def view_audit_log(request: Request, page: int = 1, action: str = "", entity_type: str = "", q_search: str = "", start_date: str = "", end_date: str = "", db: Session = Depends(get_db), ctx: Ctx = Depends(require("audit.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -174,12 +173,10 @@ def view_audit_log(request: Request, page: int = 1, action: str = "", entity_typ
 
 
 @router.get("/audit/export")
-def export_audit_csv(request: Request, db: Session = Depends(get_db)):
+def export_audit_csv(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("audit.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     logs = db.query(AuditLog).filter(AuditLog.organization_id == org_id).order_by(AuditLog.id.desc()).all()
@@ -212,7 +209,7 @@ def export_audit_csv(request: Request, db: Session = Depends(get_db)):
 #   NOTIFICATIONS
 # ═══════════════════════════════════════════════════════════════════════════
 @router.get("/notifications", response_class=HTMLResponse)
-def view_notifications(request: Request, filter: str = "all", db: Session = Depends(get_db)):
+def view_notifications(request: Request, filter: str = "all", db: Session = Depends(get_db), ctx: Ctx = Depends(require("notifications.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -252,7 +249,7 @@ def view_notifications(request: Request, filter: str = "all", db: Session = Depe
 
 
 @router.post("/notifications/{nid}/read")
-def mark_notification_read(nid: int, request: Request, db: Session = Depends(get_db)):
+def mark_notification_read(nid: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("notifications.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -265,7 +262,7 @@ def mark_notification_read(nid: int, request: Request, db: Session = Depends(get
 
 
 @router.post("/notifications/read-all")
-def mark_all_notifications_read(request: Request, db: Session = Depends(get_db)):
+def mark_all_notifications_read(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("notifications.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -284,7 +281,7 @@ def mark_all_notifications_read(request: Request, db: Session = Depends(get_db))
 
 
 @router.post("/notifications/clear")
-def clear_read_notifications(request: Request, db: Session = Depends(get_db)):
+def clear_read_notifications(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("notifications.view"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -306,12 +303,10 @@ def clear_read_notifications(request: Request, db: Session = Depends(get_db)):
 #   TEAM USERS
 # ═══════════════════════════════════════════════════════════════════════════
 @router.get("/users", response_class=HTMLResponse)
-def view_users(request: Request, db: Session = Depends(get_db)):
+def view_users(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("users.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] != "admin":
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -335,10 +330,11 @@ def create_user(
     email: str = Form(...),
     password: str = Form(...),
     role: str = Form("data_owner"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("users.manage")),
 ):
     session = get_session(request)
-    if not session or session["role"] != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -377,10 +373,11 @@ def invite_user(
     email: str = Form(...),
     name: str = Form(...),
     role: str = Form("data_owner"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("users.manage")),
 ):
     session = get_session(request)
-    if not session or session["role"] != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -489,9 +486,9 @@ def view_legal(request: Request, db: Session = Depends(get_db)):
     })
 
 @router.post("/users/{uid}/toggle")
-def toggle_user(uid: int, request: Request, db: Session = Depends(get_db)):
+def toggle_user(uid: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("users.manage"))):
     session = get_session(request)
-    if not session or session["role"] != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     user = db.query(User).filter(User.id == uid, User.organization_id == session["org_id"]).first()
@@ -540,13 +537,12 @@ def view_settings(
     request: Request,
     tab: str = "organization",
     sub_tab: str = "retention",
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("settings.manage")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] != "admin":
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -630,9 +626,9 @@ def view_settings(
 
 
 @router.post("/settings/save")
-async def save_settings_post(request: Request, db: Session = Depends(get_db)):
+async def save_settings_post(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("settings.manage"))):
     session = get_session(request)
-    if not session or session["role"] != "admin":
+    if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
@@ -905,12 +901,10 @@ def update_profile(
 #   INTEGRATIONS
 # ═══════════════════════════════════════════════════════════════════════════
 @router.get("/integrations", response_class=HTMLResponse)
-def view_integrations(request: Request, db: Session = Depends(get_db)):
+def view_integrations(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] != "admin":
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -979,13 +973,12 @@ def view_reports(
     role_filter: str = "all",
     status: str = "all",
     page: int = 1,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("reports.view")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
@@ -1120,14 +1113,13 @@ def export_reports_csv(
     category_id: int = 0,
     role_filter: str = "all",
     status: str = "all",
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("reports.view")),
 ):
     """Export filtered compliance and retention inventory report as CSV."""
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     from datetime import date as _date, timedelta
     import csv, io
@@ -1227,14 +1219,13 @@ def export_reports_json(
     category_id: int = 0,
     role_filter: str = "all",
     status: str = "all",
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("reports.view")),
 ):
     """Export filtered compliance report in structured JSON format."""
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     from datetime import date as _date, timedelta
     from app.engine import compliance_scorecard_details
@@ -1340,14 +1331,13 @@ def print_reports(
     category_id: int = 0,
     role_filter: str = "all",
     status: str = "all",
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ctx: Ctx = Depends(require("reports.view")),
 ):
     """Render clean printable audit report pack."""
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] not in ("admin", "dpo"):
-        raise HTTPException(status_code=403, detail="Access denied")
 
     from datetime import date as _date, timedelta
     from app.engine import compliance_scorecard_details
@@ -1421,12 +1411,10 @@ def print_reports(
 #   BILLING & SUBSCRIPTION
 # ═══════════════════════════════════════════════════════════════════════════
 @router.get("/billing", response_class=HTMLResponse)
-def view_billing(request: Request, db: Session = Depends(get_db)):
+def view_billing(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("billing.manage"))):
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
-    if session["role"] != "admin":
-        raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = session["org_id"]
     labels = get_country_regulation_labels(session.get("country", "OTHER"))

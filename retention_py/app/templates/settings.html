@@ -80,7 +80,9 @@
         {% if org.status == 'trial' or org.subscription_status == 'trial' %}
           <p class="mb-0 small text-muted">Trial: {% if trial_days is not none and trial_days > 0 %}{{ trial_days }} days remaining{% else %}<span class="text-danger fw-bold">Expired</span>{% endif %}</p>
         {% endif %}
+        {% if can('billing.manage') %}
         <a href="/billing" class="btn btn-outline-primary btn-sm mt-3">Manage billing</a>
+        {% else %}<p class="small text-muted mt-3 mb-0">Billing is managed by your organisation's Owner.</p>{% endif %}
       </div>
     </div>
     <div class="card shadow-sm border-0 bg-white">
