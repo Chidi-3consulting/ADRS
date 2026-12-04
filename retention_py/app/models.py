@@ -542,7 +542,13 @@ class OrganizationInvitation(Base):
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     email = Column(String(255), nullable=False)
     name = Column(String(255), nullable=False)
-    role = Column(Enum("admin", "dpo", "data_owner"), default="data_owner", nullable=False)
+    # The role and where it applies, granted as a membership when the invitation is accepted.
+    role = Column(Enum("owner", "admin", "privacy_officer", "data_owner", "contributor", "auditor", "viewer",
+                       name="invitation_role"), default="data_owner", nullable=False)
+    scope_type = Column(Enum("group", "entity", "unit", name="invitation_scope"), nullable=False,
+                        server_default="group")
+    scope_id = Column(Integer, nullable=True)
+    access_expires_at = Column(DateTime, nullable=True)  # the granted role ends here (None = no end)
     token_hash = Column(String(64), nullable=False)
     invited_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     expires_at = Column(DateTime, nullable=False)

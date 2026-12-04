@@ -14,7 +14,7 @@ from app.core.clock import business_date, business_today
 from app.engine import calculate_retention_end_date, run_retention_checks
 from app.models import (
     ApiKey, AuditLog, CategoryRetentionRule, ConnectedSystem, DataCategory, DataRecord,
-    IntegrationLog, Membership, PasswordReset, User, UserSession,
+    IntegrationLog, Membership, OrganizationInvitation, PasswordReset, User, UserSession,
 )
 from app.domain.org.memberships import FROM_LEGACY, grant
 
@@ -279,9 +279,8 @@ def test_forgot_password_is_limited_per_address(client, db, monkeypatch):
 
 
 def test_invitation_enforces_the_password_policy(client, db):
-    from app.models import OrganizationInvitation
     raw = "tok" * 10
-    db.add(OrganizationInvitation(organization_id=1, email="new@t.local", name="New Person", role="dpo",
+    db.add(OrganizationInvitation(organization_id=1, email="new@t.local", name="New Person", role="privacy_officer",
                                   token_hash=hashlib.sha256(raw.encode()).hexdigest(), invited_by=None,
                                   expires_at=datetime.utcnow() + timedelta(days=1)))
     db.commit()
@@ -290,16 +289,17 @@ def test_invitation_enforces_the_password_policy(client, db):
     assert db.query(User).filter(User.email == "new@t.local").count() == 0
 
 
-def test_admin_user_creation_checks_role_and_password_and_is_audited(client, db):
+def test_admin_invitation_checks_the_role_and_is_audited(client, db, monkeypatch):
+    # Admins no longer set passwords for people: everyone joins through an invitation.
+    from app.routes import team
+    monkeypatch.setattr(team, "send_system_email", lambda *a: True)
     _user(db)
     _login(client, "admin@t.local")
-    bad = client.post("/users/create", data={"name": "X Y", "email": "x@t.local", "password": "weak", "role": "admin"}, follow_redirects=False)
-    assert "weak_password" in bad.headers["location"]
-    bad = client.post("/users/create", data={"name": "X Y", "email": "x@t.local", "password": PW, "role": "root"}, follow_redirects=False)
+    bad = client.post("/users/invite", data={"name": "X Y", "email": "x@t.local", "role": "root"}, follow_redirects=False)
     assert "invalid_input" in bad.headers["location"]
-    client.post("/users/create", data={"name": "X Y", "email": "X@t.local", "password": PW, "role": "dpo"})
-    assert db.query(User).filter(User.email == "x@t.local").one().must_change_password is True
-    assert db.query(AuditLog).filter(AuditLog.action == "user_created").count() == 1
+    client.post("/users/invite", data={"name": "X Y", "email": "X@t.local", "role": "privacy_officer"})
+    assert db.query(OrganizationInvitation).filter_by(email="x@t.local").one().role == "privacy_officer"
+    assert db.query(AuditLog).filter(AuditLog.action == "user_invited").count() == 1
 
 
 def test_profile_needs_the_current_password_to_change_password(client, db):

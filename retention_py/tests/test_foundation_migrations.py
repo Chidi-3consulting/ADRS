@@ -80,3 +80,27 @@ def test_hierarchy_migration_backfills_legacy_rows(tmp_path):
         assert tuple(dom) == ("acme.ng", "verified", "legacy")
         assert c.execute(text("SELECT platform_role FROM users WHERE id=1")).scalar() == "platform_owner"
         assert c.execute(text("SELECT platform_role FROM users WHERE id=2")).scalar() is None
+
+
+def test_scoped_invitation_migration_keeps_pending_invitations(tmp_path):
+    from sqlalchemy import text
+
+    from app.cli import alembic_config
+    url = f"sqlite:///{(tmp_path / 'inv.db').as_posix()}"
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0007_org_domain_not_unique")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO organizations (id,name,slug,primary_domain,country,tier,status,subscription_status,created_at,updated_at) "
+                       "VALUES (7,'Acme','acme','acme.ng','NG','core','active','active',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"))
+        for i, role in enumerate(("dpo", "admin", "data_owner"), start=1):
+            c.execute(text("INSERT INTO organization_invitations (id,organization_id,email,name,role,token_hash,expires_at,created_at) "
+                           f"VALUES ({i},7,'p{i}@acme.ng','P','{role}','h{i}','2099-01-01',CURRENT_TIMESTAMP)"))
+    command.upgrade(cfg, "head")
+    with eng.connect() as c:
+        rows = c.execute(text("SELECT id, role, scope_type, scope_id, access_expires_at FROM organization_invitations ORDER BY id")).all()
+    assert [tuple(r) for r in rows] == [(1, "privacy_officer", "group", 7, None), (2, "admin", "group", 7, None),
+                                        (3, "data_owner", "group", 7, None)]
+    command.downgrade(cfg, "0007_org_domain_not_unique")
+    with eng.connect() as c:
+        assert c.execute(text("SELECT role FROM organization_invitations WHERE id=1")).scalar() == "dpo"

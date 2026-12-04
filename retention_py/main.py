@@ -53,6 +53,25 @@ def _role_label(session):
     return ROLE_LABELS.get(top, (session.get("role") or "").replace("_", " ").capitalize())
 
 
+def _my_groups(user_id):
+    """The groups this person holds a live role in, for the switcher (only shown when there are two or more)."""
+    from app.core import sessions
+    from app.core.clock import utcnow
+    from app.models import Membership, Organization
+    db_s, close = sessions._open()
+    try:
+        now = utcnow()
+        rows = (db_s.query(Organization.id, Organization.name, Membership.expires_at)
+                .join(Membership, Membership.organization_id == Organization.id)
+                .filter(Membership.user_id == user_id, Organization.status != "suspended")
+                .execution_options(skip_tenant_filter=True).all())
+        return sorted({(r.id, r.name) for r in rows if r.expires_at is None or r.expires_at > now},
+                      key=lambda g: g[1].lower())
+    finally:
+        if close:
+            db_s.close()
+
+
 def _patched_template_response(self, request, name, context=None, *args, **kwargs):
     if context is None:
         context = {}
@@ -62,6 +81,12 @@ def _patched_template_response(self, request, name, context=None, *args, **kwarg
     if session and "user_id" in session:
         context["is_platform_admin"] = session.get("is_platform_admin", False)
         context.setdefault("role_label", _role_label(session))
+        try:
+            groups = _my_groups(session["user_id"])
+        except Exception:
+            groups = []
+        context.setdefault("my_groups", groups if len(groups) > 1 else [])
+        context.setdefault("current_org_id", session.get("org_id"))
         # Dynamically query unread notifications count for logged-in user
         # B5 fix: use try/finally to guarantee db_s.close() even on exceptions
         try:
@@ -110,7 +135,7 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
-    integrations_routes, recalculations, import_records, ropa, retention_admin, structure
+    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team
 )
 # Gap 14: Only enable debug in local dev mode — never in production or staging
 app = FastAPI(
@@ -169,6 +194,7 @@ app.include_router(retention_admin.router)
 app.include_router(import_records.router)
 app.include_router(ropa.router)
 app.include_router(structure.router)
+app.include_router(team.router)
 app.include_router(api_v1.router, prefix="/api/v1")
 
 

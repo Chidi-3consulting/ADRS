@@ -3,47 +3,58 @@
 {% block content %}
 <div class="card shadow-lg border-0" style="max-width: 500px; margin: 3rem auto;">
   <div class="card-body p-4 p-md-5">
-    <h1 class="h3 text-center mb-2 font-headings fw-bold">Accept Invitation</h1>
-    <p class="text-center text-muted small mb-4">Complete your registration to join the SafeData workspace.</p>
+    <h1 class="h3 text-center mb-2 font-headings fw-bold">Accept invitation</h1>
 
     {% if not valid_invite %}
       <div class="alert alert-danger">
-        Invalid or expired invitation link. Please request a new invitation from your workspace administrator.
+        Invalid or expired invitation link. Ask the person who invited you to send a new one.
       </div>
       <div class="text-center mt-3">
-        <a href="/login" class="btn btn-outline-primary">Return to Sign In</a>
+        <a href="/login" class="btn btn-outline-primary">Return to sign in</a>
       </div>
     {% else %}
+      <p class="text-center text-muted small mb-4">
+        You have been invited to <strong>{{ org_name }}</strong> as <strong>{{ grant }}</strong>{% if last_day %}, with access until {{ last_day }}{% endif %}.
+      </p>
+
+      {% set err = request.query_params.get('error') %}
+      {% if err == 'weak_password' %}
+        <div class="alert alert-warning small">Choose a longer password that mixes letters, numbers and symbols and does not contain your name or email.</div>
+      {% elif err %}
+        <div class="alert alert-danger small">{{ 'That password is not correct.' if existing_user else 'The two passwords do not match.' }}</div>
+      {% endif %}
+
       <form method="post" action="/invite/accept">
         {{ csrf_field | safe }}
         <input type="hidden" name="token" value="{{ token }}">
 
         <div class="mb-3">
-          <label class="form-label text-muted small fw-semibold">Email Address</label>
-          <input type="email" class="form-control bg-light" value="{{ invite.email }}" readonly>
+          <label class="form-label text-muted small fw-semibold" for="acc-email">Email address</label>
+          <input type="email" id="acc-email" class="form-control bg-light" value="{{ invite.email }}" readonly>
         </div>
 
-        <div class="mb-3">
-          <label class="form-label text-muted small fw-semibold">Full Name</label>
-          <input type="text" class="form-control bg-light" value="{{ invite.name }}" readonly>
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label text-muted small fw-semibold">Assigned Role</label>
-          <input type="text" class="form-control bg-light fw-bold text-primary" value="{{ invite.role }}" readonly>
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label text-muted small fw-semibold">Choose Password <span class="text-danger">*</span></label>
-          <input type="password" name="password" class="form-control" minlength="8" required placeholder="Minimum 8 characters">
-        </div>
-
-        <div class="mb-4">
-          <label class="form-label text-muted small fw-semibold">Confirm Password <span class="text-danger">*</span></label>
-          <input type="password" name="password_confirm" class="form-control" minlength="8" required placeholder="Repeat password">
-        </div>
-
-        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Activate Account & Join Workspace</button>
+        {% if existing_user %}
+          <p class="small">You already have a SafeData account with this address. Sign in with your current password to add {{ org_name }} to it. You can then switch between your organisations from the top bar.</p>
+          <div class="mb-4">
+            <label class="form-label text-muted small fw-semibold" for="acc-pw">Your SafeData password</label>
+            <input type="password" id="acc-pw" name="password" class="form-control" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Join {{ org_name }}</button>
+        {% else %}
+          <div class="mb-3">
+            <label class="form-label text-muted small fw-semibold" for="acc-name">Full name</label>
+            <input type="text" id="acc-name" class="form-control bg-light" value="{{ invite.name }}" readonly>
+          </div>
+          <div class="mb-3">
+            <label class="form-label text-muted small fw-semibold" for="acc-pw">Choose password <span class="text-danger">*</span></label>
+            <input type="password" id="acc-pw" name="password" class="form-control" minlength="10" required autocomplete="new-password">
+          </div>
+          <div class="mb-4">
+            <label class="form-label text-muted small fw-semibold" for="acc-pw2">Confirm password <span class="text-danger">*</span></label>
+            <input type="password" id="acc-pw2" name="password_confirm" class="form-control" minlength="10" required autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Create account and join</button>
+        {% endif %}
       </form>
     {% endif %}
   </div>

@@ -27,6 +27,18 @@
     {% if org_name %}
     <div class="org-context">
       <div class="org-context-name">{{ org_name }}</div>
+      {% if my_groups %}
+      <form method="post" action="/context/switch" class="d-flex gap-1 mt-1 mb-1">
+        {{ csrf_field | safe }}
+        <label class="visually-hidden" for="group-switch">Switch organisation</label>
+        <select id="group-switch" name="organization_id" class="form-select form-select-sm">
+          {% for gid, gname in my_groups %}
+          <option value="{{ gid }}" {{ 'selected' if gid == current_org_id }}>{{ gname }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-sm btn-outline-light" title="Switch organisation">Go</button>
+      </form>
+      {% endif %}
       <div class="org-context-meta">
         <span class="badge bg-{{ 'success' if org_status == 'active' else 'warning text-dark' }} badge-sm">{{ org_status | capitalize }}</span>
         {% if trial_days is not none %}

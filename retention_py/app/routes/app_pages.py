@@ -24,12 +24,11 @@ from app.models import (
     AuditLog, User, Notification, Organization, DataCategory, DataRecord,
     SystemSetting, OrganizationSetting, ConnectedSystem, ApiKey,
     IntakeQueue, DisposalDispatch, IntegrationLog, WebhookEndpoint,
-    AutoCategorizationRule, FieldMapping, OrganizationInvitation
+    AutoCategorizationRule, FieldMapping
 )
 from app.core.sessions import active_for as active_sessions
 from app.auth import get_session, hash_password, verify_password, set_session, encrypt_totp_secret, decrypt_totp_secret
-from app.config import APP_URL
-from app.helpers import get_country_regulation_labels, get_framework_badge, send_system_email, log_audit
+from app.helpers import get_country_regulation_labels, get_framework_badge, log_audit
 from app.core.notices import NOTICE_STAGE_CHOICES, format_stages, parse_stages
 from app.engine import notice_stages_for
 
@@ -41,7 +40,6 @@ templates.env.globals['unread_notifications_count'] = 0
 from app.core.context import Ctx, require, tenant_context  # noqa: E402
 router = APIRouter(dependencies=[Depends(tenant_context)])
 
-VALID_ROLES = ("admin", "dpo", "data_owner")
 NUMERIC_SETTINGS = {
     "default_retention_days": (0, 36500),
     "escalation_days": (0, 365),
@@ -300,179 +298,8 @@ def clear_read_notifications(request: Request, db: Session = Depends(get_db), ct
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#   TEAM USERS
+#   LEGAL  (team and invitations: app/routes/team.py)
 # ═══════════════════════════════════════════════════════════════════════════
-@router.get("/users", response_class=HTMLResponse)
-def view_users(request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("users.manage"))):
-    session = get_session(request)
-    if not session or "user_id" not in session:
-        return RedirectResponse(url="/login", status_code=303)
-
-    org_id = session["org_id"]
-    labels = get_country_regulation_labels(session.get("country", "OTHER"))
-
-    users = db.query(User).filter(
-        User.organization_id == org_id,
-        User.deleted_at == None
-    ).order_by(User.id).all()
-
-    return templates.TemplateResponse(request=request, name="users.html", context=_ctx(session, labels, {
-        "page_title": "Team Users",
-        "active_nav": "users",
-        "users": users,
-    }))
-
-
-@router.post("/users/create")
-def create_user(
-    request: Request,
-    name: str = Form(...),
-    email: str = Form(...),
-    password: str = Form(...),
-    role: str = Form("data_owner"),
-    db: Session = Depends(get_db),
-    ctx: Ctx = Depends(require("users.manage")),
-):
-    session = get_session(request)
-    if not session or "user_id" not in session:
-        return RedirectResponse(url="/login", status_code=303)
-
-    org_id = session["org_id"]
-    email = email.strip().lower()
-    name = name.strip()
-    if role not in VALID_ROLES or not name or "@" not in email:
-        return RedirectResponse(url="/users?error=invalid_input", status_code=303)
-    from app.auth import password_policy_error
-    if password_policy_error(password, email, name):
-        return RedirectResponse(url="/users?error=weak_password", status_code=303)
-    existing = db.query(User).filter(User.email == email).first()
-    if existing:
-        return RedirectResponse(url="/users?error=email_exists", status_code=303)
-
-    new_user = User(
-        organization_id=org_id,
-        name=name,
-        email=email,
-        password_hash=hash_password(password),
-        role=role,
-        is_active=True,
-        must_change_password=True,
-        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None)
-    )
-    db.add(new_user)
-    db.commit()
-    from app.domain.org.memberships import FROM_LEGACY, grant
-    grant(db, new_user.id, org_id, FROM_LEGACY[role], by=session["user_id"])
-    log_audit(db, org_id, "user_created", "user", new_user.id, session["user_id"],
-              {"email": email, "role": role}, request.client.host if request.client else None)
-    return RedirectResponse(url="/users", status_code=303)
-
-@router.post("/users/invite")
-def invite_user(
-    request: Request,
-    email: str = Form(...),
-    name: str = Form(...),
-    role: str = Form("data_owner"),
-    db: Session = Depends(get_db),
-    ctx: Ctx = Depends(require("users.manage")),
-):
-    session = get_session(request)
-    if not session or "user_id" not in session:
-        return RedirectResponse(url="/login", status_code=303)
-
-    org_id = session["org_id"]
-    email = email.strip().lower()
-    if role not in VALID_ROLES or not name.strip() or "@" not in email:
-        return RedirectResponse(url="/users?error=invalid_input", status_code=303)
-    existing = db.query(User).filter(User.email == email).first()
-    if existing:
-        return RedirectResponse(url="/users?error=email_exists", status_code=303)
-
-    raw_token = secrets.token_hex(32)
-    token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
-
-    invite = OrganizationInvitation(
-        organization_id=org_id,
-        email=email,
-        name=name.strip(),
-        role=role,
-        token_hash=token_hash,
-        invited_by=session["user_id"],
-        expires_at=datetime.now(timezone.utc) + timedelta(days=7)
-    )
-    db.add(invite)
-    db.commit()
-
-    # Built from the configured address, never from the Host header the caller sent.
-    from app.helpers import email_team_invite
-    invite_url = f"{APP_URL}/invite/accept?token={raw_token}"
-    subject, html = email_team_invite(name.strip(), session["org_name"], role, invite_url)
-    send_system_email(db, email, subject, html)
-
-    log_audit(db, org_id, "user_invited", "user", None, session["user_id"], {"email": email, "role": role}, request.client.host if request.client else None)
-    return RedirectResponse(url="/users?invited=1", status_code=303)
-
-@router.get("/invite/accept", response_class=HTMLResponse)
-def view_accept_invite(request: Request, token: str = "", db: Session = Depends(get_db)):
-    token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
-    invite = db.query(OrganizationInvitation).filter(
-        OrganizationInvitation.token_hash == token_hash,
-        OrganizationInvitation.accepted_at == None,
-        OrganizationInvitation.revoked_at == None,
-        OrganizationInvitation.expires_at > datetime.now(timezone.utc)
-    ).first()
-
-    return templates.TemplateResponse(request=request, name="invite_accept.html", context={
-        "page_title": "Accept Workspace Invitation",
-        "valid_invite": bool(invite),
-        "invite": invite,
-        "token": token
-    })
-
-@router.post("/invite/accept")
-def handle_accept_invite(
-    request: Request,
-    token: str = Form(...),
-    password: str = Form(...),
-    password_confirm: str = Form(...),
-    db: Session = Depends(get_db)
-):
-    token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
-    invite = db.query(OrganizationInvitation).filter(
-        OrganizationInvitation.token_hash == token_hash,
-        OrganizationInvitation.accepted_at == None,
-        OrganizationInvitation.revoked_at == None,
-        OrganizationInvitation.expires_at > datetime.now(timezone.utc)
-    ).first()
-
-    if not invite or password != password_confirm:
-        return RedirectResponse(url=f"/invite/accept?token={quote(token)}&error=invalid", status_code=303)
-    from app.auth import password_policy_error
-    if password_policy_error(password, invite.email, invite.name):
-        return RedirectResponse(url=f"/invite/accept?token={quote(token)}&error=weak_password", status_code=303)
-    if db.query(User).filter(User.email == invite.email).first():
-        return RedirectResponse(url=f"/invite/accept?token={quote(token)}&error=invalid", status_code=303)
-
-    pwd = hash_password(password)
-    user = User(
-        organization_id=invite.organization_id,
-        name=invite.name,
-        email=invite.email,
-        password_hash=pwd,
-        role=invite.role,
-        is_active=True,
-        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None)
-    )
-    db.add(user)
-    invite.accepted_at = datetime.now(timezone.utc)
-    db.commit()
-    from app.domain.org.memberships import FROM_LEGACY, grant
-    grant(db, user.id, invite.organization_id, FROM_LEGACY.get(invite.role, "data_owner"), by=invite.invited_by)
-    log_audit(db, invite.organization_id, "invitation_accepted", "user", user.id, user.id,
-              {"email": invite.email, "role": invite.role}, request.client.host if request.client else None)
-
-    return RedirectResponse(url="/login?accepted=1", status_code=303)
-
 @router.get("/legal", response_class=HTMLResponse)
 def view_legal(request: Request, db: Session = Depends(get_db)):
     session = get_session(request)
@@ -484,21 +311,6 @@ def view_legal(request: Request, db: Session = Depends(get_db)):
         "wl_footer": "3Consulting Limited",
         "law_label": labels["law"]
     })
-
-@router.post("/users/{uid}/toggle")
-def toggle_user(uid: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("users.manage"))):
-    session = get_session(request)
-    if not session or "user_id" not in session:
-        return RedirectResponse(url="/login", status_code=303)
-
-    user = db.query(User).filter(User.id == uid, User.organization_id == session["org_id"]).first()
-    if user and user.id != session["user_id"]:
-        user.is_active = not user.is_active
-        db.commit()
-        log_audit(db, session["org_id"], "user_activated" if user.is_active else "user_deactivated",
-                  "user", user.id, session["user_id"], {"email": user.email},
-                  request.client.host if request.client else None)
-    return RedirectResponse(url="/users", status_code=303)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
