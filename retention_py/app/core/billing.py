@@ -1,16 +1,27 @@
 """What an organisation may do given how it pays.
 
-  exempt    3Consulting's own group (internal) or complimentary access that has not ended
-  ok        paying, or a trial that has not ended
-  past_due  a payment failed: everything works, with a banner
-  locked    trial ended or subscription cancelled: people can still take their data out
-            (exports, reports, evidence), manage their profile, switch group and sign out
+exempt    3Consulting's own group (internal) or complimentary access that has not ended
+ok        paying, or a trial that has not ended
+past_due  a payment failed: everything works, with a banner
+locked    trial ended or subscription cancelled: people can still take their data out
+          (exports, reports, evidence), manage their profile, switch group and sign out
 """
+
 from datetime import datetime
 
 # Reachable while locked. GET only: reading and taking data out.
-LOCKED_READ_PATHS = ("/billing", "/locked", "/profile", "/reports", "/records/export", "/audit/export",
-                     "/categories/export", "/ropa/export", "/attachments", "/notifications")
+LOCKED_READ_PATHS = (
+    "/billing",
+    "/locked",
+    "/profile",
+    "/reports",
+    "/records/export",
+    "/audit/export",
+    "/categories/export",
+    "/ropa/export",
+    "/attachments",
+    "/notifications",
+)
 # Any method: leaving, paying, fixing your own account, moving to another group.
 LOCKED_ANY_PATHS = ("/logout", "/profile", "/context/switch", "/verify_email", "/billing")
 
@@ -34,4 +45,5 @@ def billing_state(org, now: datetime) -> str:
 def allowed_when_locked(path: str, method: str) -> bool:
     def under(prefixes):
         return any(path == p or path.startswith(p + "/") for p in prefixes)
+
     return under(LOCKED_ANY_PATHS) or (method in ("GET", "HEAD") and under(LOCKED_READ_PATHS))

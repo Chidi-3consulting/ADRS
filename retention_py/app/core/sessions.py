@@ -7,6 +7,7 @@ cookie. After sign-in the cookie holds only a random token; the session lives in
 rebuilt from the database on every request, so a role change applies on the next click.
 Any failure to read the session means "signed out", never "keep the old role".
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -26,11 +27,30 @@ AUTH_COOKIE, PRE_COOKIE = "SafeData_session", "SafeData_pre"
 _pre = URLSafeSerializer(SECRET_KEY, salt="SafeData-pre-session")
 
 # Rebuilt from the database each request; never stored in the session row.
-_CLAIM_KEYS = frozenset({
-    "user_id", "user_name", "email", "role", "roles", "org_id", "org_name", "org_domain", "org_status",
-    "country", "is_platform_admin", "platform_role", "must_change_password", "twofa_enabled",
-    "email_verified", "subscription_status", "trial_ends_at", "billing_mode", "billing_state", "_sid",
-})
+_CLAIM_KEYS = frozenset(
+    {
+        "user_id",
+        "user_name",
+        "email",
+        "role",
+        "roles",
+        "org_id",
+        "org_name",
+        "org_domain",
+        "org_status",
+        "country",
+        "is_platform_admin",
+        "platform_role",
+        "must_change_password",
+        "twofa_enabled",
+        "email_verified",
+        "subscription_status",
+        "trial_ends_at",
+        "billing_mode",
+        "billing_state",
+        "_sid",
+    }
+)
 _TOUCH_EVERY = 60  # seconds between last_seen_at writes
 
 # Tests point this at their own database session (like FastAPI's get_db override).
@@ -41,6 +61,7 @@ def _open():
     if _provider is not None:
         return _provider(), False
     from app.database import SessionLocal
+
     return SessionLocal(), True
 
 
@@ -54,26 +75,38 @@ def password_fingerprint(password_hash: str) -> str:
 
 def live_roles(db, user_id: int, org_id: int) -> list[str]:
     from app.models import Membership
+
     now = utcnow()
-    rows = (db.query(Membership)
-            .filter(Membership.user_id == user_id, Membership.organization_id == org_id)
-            .execution_options(skip_tenant_filter=True).all())
+    rows = (
+        db.query(Membership)
+        .filter(Membership.user_id == user_id, Membership.organization_id == org_id)
+        .execution_options(skip_tenant_filter=True)
+        .all()
+    )
     return sorted({m.role for m in rows if m.expires_at is None or m.expires_at > now})
 
 
 def claims_for(db, user, org) -> dict:
     from app.core.billing import billing_state
     from app.core.platform import is_platform_staff
+
     roles = live_roles(db, user.id, org.id)
     top = next((r for r in ROLE_PRIORITY if r in roles), None)
     return {
-        "user_id": user.id, "user_name": user.name, "email": user.email,
-        "roles": roles, "role": LEGACY_ROLE.get(top, "none"),
-        "org_id": org.id, "org_name": org.name, "org_domain": org.primary_domain,
-        "org_status": org.status, "country": org.country or "OTHER",
+        "user_id": user.id,
+        "user_name": user.name,
+        "email": user.email,
+        "roles": roles,
+        "role": LEGACY_ROLE.get(top, "none"),
+        "org_id": org.id,
+        "org_name": org.name,
+        "org_domain": org.primary_domain,
+        "org_status": org.status,
+        "country": org.country or "OTHER",
         "is_platform_admin": is_platform_staff(user),
         "platform_role": user.platform_role,
-        "must_change_password": bool(user.must_change_password), "twofa_enabled": bool(user.twofa_enabled),
+        "must_change_password": bool(user.must_change_password),
+        "twofa_enabled": bool(user.twofa_enabled),
         "email_verified": user.email_verified_at is not None,
         "subscription_status": org.subscription_status or "trial",
         "trial_ends_at": org.trial_ends_at.isoformat() if org.trial_ends_at else None,
@@ -84,14 +117,16 @@ def claims_for(db, user, org) -> dict:
 
 def _lookup(token: str, request) -> dict | None:
     from app.models import Organization, User, UserSession
+
     db, close = _open()
     try:
         row = db.get(UserSession, _sid(token))
         now = utcnow()
         if row is None or row.revoked_at is not None:
             return None
-        if (now - row.last_seen_at).total_seconds() > SESSION_IDLE_TIMEOUT or \
-           (now - row.created_at).total_seconds() > SESSION_ABSOLUTE_TIMEOUT:
+        if (now - row.last_seen_at).total_seconds() > SESSION_IDLE_TIMEOUT or (
+            now - row.created_at
+        ).total_seconds() > SESSION_ABSOLUTE_TIMEOUT:
             row.revoked_at = now
             db.commit()
             if request is not None:
@@ -111,8 +146,11 @@ def _lookup(token: str, request) -> dict | None:
         claims = claims_for(db, user, org)
         if claims["role"] == "none" and not claims["is_platform_admin"]:
             return None  # no live membership in this group
-        if (org.sso_required and not str(data.get("auth_method") or "password").startswith("sso:")
-                and "owner" not in claims["roles"]):
+        if (
+            org.sso_required
+            and not str(data.get("auth_method") or "password").startswith("sso:")
+            and "owner" not in claims["roles"]
+        ):
             # The organisation now requires single sign-on: a password session ends.
             row.revoked_at = now
             db.commit()
@@ -164,6 +202,7 @@ def _payload(data: dict) -> dict:
 def _persist(db, data: dict, request=None) -> str | None:
     """Update the session row, or create one (returning its new token) at sign-in."""
     from app.models import UserSession
+
     payload = _payload(data)
     if data.get("_sid"):
         row = db.get(UserSession, data["_sid"])
@@ -175,8 +214,18 @@ def _persist(db, data: dict, request=None) -> str | None:
     now = utcnow()
     ip = request.client.host if request is not None and request.client else None
     ua = request.headers.get("user-agent", "")[:255] if request is not None else None
-    db.add(UserSession(id=_sid(token), user_id=data["user_id"], organization_id=data["org_id"],
-                       data=payload, ip_address=ip, user_agent=ua, created_at=now, last_seen_at=now))
+    db.add(
+        UserSession(
+            id=_sid(token),
+            user_id=data["user_id"],
+            organization_id=data["org_id"],
+            data=payload,
+            ip_address=ip,
+            user_agent=ua,
+            created_at=now,
+            last_seen_at=now,
+        )
+    )
     db.commit()
     data["_sid"] = _sid(token)
     return token
@@ -204,6 +253,7 @@ def clear(response) -> None:
 
 def revoke(db, sid: str) -> None:
     from app.models import UserSession
+
     row = db.get(UserSession, sid)
     if row is not None and row.revoked_at is None:
         row.revoked_at = utcnow()
@@ -212,6 +262,7 @@ def revoke(db, sid: str) -> None:
 
 def revoke_all(db, user_id: int, except_sid: str | None = None) -> int:
     from app.models import UserSession
+
     q = db.query(UserSession).filter(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
     if except_sid:
         q = q.filter(UserSession.id != except_sid)
@@ -222,15 +273,19 @@ def revoke_all(db, user_id: int, except_sid: str | None = None) -> int:
 
 def active_for(db, user_id: int) -> list:
     from app.models import UserSession
+
     cutoff = utcnow() - timedelta(seconds=SESSION_IDLE_TIMEOUT)
-    return (db.query(UserSession)
-            .filter(UserSession.user_id == user_id, UserSession.revoked_at.is_(None),
-                    UserSession.last_seen_at >= cutoff)
-            .order_by(UserSession.last_seen_at.desc()).all())
+    return (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user_id, UserSession.revoked_at.is_(None), UserSession.last_seen_at >= cutoff)
+        .order_by(UserSession.last_seen_at.desc())
+        .all()
+    )
 
 
 def prune(db, older_than_days: int = 30) -> int:
     from app.models import UserSession
+
     cutoff = utcnow() - timedelta(days=older_than_days)
     n = db.query(UserSession).filter(UserSession.last_seen_at < cutoff).delete(synchronize_session=False)
     db.commit()

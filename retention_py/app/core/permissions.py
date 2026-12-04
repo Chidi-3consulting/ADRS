@@ -2,6 +2,7 @@
 
 Roles are held through memberships at a scope (a whole group, one entity or one unit), so the
 same person can be an Owner of one company and an Auditor of another."""
+
 ROLES = ("owner", "admin", "privacy_officer", "data_owner", "contributor", "auditor", "viewer")
 
 ROLE_LABELS = {
@@ -55,9 +56,15 @@ PERMISSIONS: dict[str, frozenset[str]] = {
 
 # The old three-role model (admin / dpo / data_owner) is still read by templates and older
 # code; every scoped role maps onto one of them during the transition.
-LEGACY_ROLE = {"owner": "admin", "admin": "admin", "privacy_officer": "dpo",
-               "data_owner": "data_owner", "contributor": "data_owner",
-               "auditor": "data_owner", "viewer": "data_owner"}
+LEGACY_ROLE = {
+    "owner": "admin",
+    "admin": "admin",
+    "privacy_officer": "dpo",
+    "data_owner": "data_owner",
+    "contributor": "data_owner",
+    "auditor": "data_owner",
+    "viewer": "data_owner",
+}
 
 # Strongest first; used to pick the legacy role when someone holds several.
 ROLE_PRIORITY = ROLES

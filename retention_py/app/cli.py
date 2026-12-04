@@ -160,6 +160,7 @@ def cmd_create_admin(args) -> int:
         db.commit()
         db.refresh(user)
         from app.domain.org.memberships import grant
+
         grant(db, user.id, user.organization_id, "owner")
         record_password_history(db, user.id, pwd_hash)
 
@@ -213,8 +214,16 @@ def _platform_org(db):
         slug = "3consulting"
         if db.query(Organization).filter(Organization.slug == slug).first() is not None:
             slug = re.sub(r"[^a-z0-9]+", "-", PLATFORM_EMAIL_DOMAIN)[:50]
-        org = Organization(name="3Consulting", slug=slug, primary_domain=PLATFORM_EMAIL_DOMAIN, country="NG",
-                           tier="enterprise", status="active", subscription_status="active", billing_mode="internal")
+        org = Organization(
+            name="3Consulting",
+            slug=slug,
+            primary_domain=PLATFORM_EMAIL_DOMAIN,
+            country="NG",
+            tier="enterprise",
+            status="active",
+            subscription_status="active",
+            billing_mode="internal",
+        )
         db.add(org)
         db.commit()
         create_default_entity(db, org)
@@ -306,8 +315,16 @@ def cmd_grant_platform_role(args) -> int:
             log.error("Platform roles are only for addresses at %s.", PLATFORM_EMAIL_DOMAIN)
             return 1
         if user.platform_role == "platform_owner" and role != "platform_owner":
-            others = db.query(User).filter(User.platform_role == "platform_owner", User.id != user.id,
-                                           User.is_active.is_(True), User.deleted_at.is_(None)).count()
+            others = (
+                db.query(User)
+                .filter(
+                    User.platform_role == "platform_owner",
+                    User.id != user.id,
+                    User.is_active.is_(True),
+                    User.deleted_at.is_(None),
+                )
+                .count()
+            )
             if not others:
                 log.error("%s is the last Platform Owner; make another one first.", email)
                 return 1
@@ -336,8 +353,11 @@ def cmd_set_billing_mode(args) -> int:
     try:
         key = (args.org or "").strip().lower()
         q = db.query(Organization)
-        org = (q.filter(Organization.id == int(key)).first() if key.isdigit() else None) \
-            or q.filter(Organization.slug == key).first() or q.filter(Organization.primary_domain == key).first()
+        org = (
+            (q.filter(Organization.id == int(key)).first() if key.isdigit() else None)
+            or q.filter(Organization.slug == key).first()
+            or q.filter(Organization.primary_domain == key).first()
+        )
         if org is None:
             log.error("No organisation with id, slug or domain %r.", args.org)
             return 1
@@ -368,9 +388,23 @@ def cmd_set_billing_mode(args) -> int:
             org.comp_reason = args.reason.strip()
             org.comp_granted_by = None  # set from the server's command line, not by a signed-in person
         db.commit()
-        log_audit(db, org.id, "billing_mode_changed", "organization", org.id, None,
-                  {"from": before, "to": args.mode, "plan": org.comp_plan, "until": args.until,
-                   "reason": org.comp_reason, "via": "cli"}, None)
+        log_audit(
+            db,
+            org.id,
+            "billing_mode_changed",
+            "organization",
+            org.id,
+            None,
+            {
+                "from": before,
+                "to": args.mode,
+                "plan": org.comp_plan,
+                "until": args.until,
+                "reason": org.comp_reason,
+                "via": "cli",
+            },
+            None,
+        )
         log.info("%s: billing mode %s -> %s", org.name, before, args.mode)
         return 0
     finally:
@@ -394,11 +428,18 @@ def cmd_sign_audit_log(_args) -> int:
             check = _verify_org_chain(db, org_id, limit=10**9)
             if not check["ok"]:
                 failed.append(org_id)
-                log.error("Organisation %s: chain broken at entry %s; not signed. Investigate first.",
-                          org_id, check["first_broken_log_id"])
+                log.error(
+                    "Organisation %s: chain broken at entry %s; not signed. Investigate first.",
+                    org_id,
+                    check["first_broken_log_id"],
+                )
                 continue
-            rows = (db.query(AuditLog).filter(AuditLog.organization_id == org_id, AuditLog.signature.is_(None),
-                                              AuditLog.row_hash.isnot(None)).order_by(AuditLog.id).all())
+            rows = (
+                db.query(AuditLog)
+                .filter(AuditLog.organization_id == org_id, AuditLog.signature.is_(None), AuditLog.row_hash.isnot(None))
+                .order_by(AuditLog.id)
+                .all()
+            )
             for row in rows:
                 sign(row)
             db.commit()
@@ -432,8 +473,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     ca.set_defaults(fn=cmd_create_admin)
 
-    po = sub.add_parser("create-platform-owner",
-                        help="create or repair a Platform Owner (password from SAFEDATA_ADMIN_PASSWORD or a prompt)")
+    po = sub.add_parser(
+        "create-platform-owner",
+        help="create or repair a Platform Owner (password from SAFEDATA_ADMIN_PASSWORD or a prompt)",
+    )
     po.add_argument("--email", required=True, help="an address at PLATFORM_EMAIL_DOMAIN")
     po.add_argument("--name", default=None)
     po.set_defaults(fn=cmd_create_platform_owner)
@@ -451,8 +494,9 @@ def main(argv: list[str] | None = None) -> int:
     bm.add_argument("--reason", default=None, help="why (recorded in the audit trail)")
     bm.set_defaults(fn=cmd_set_billing_mode)
 
-    sub.add_parser("sign-audit-log", help="sign audit entries written before signing began (intact chains only)"
-                   ).set_defaults(fn=cmd_sign_audit_log)
+    sub.add_parser(
+        "sign-audit-log", help="sign audit entries written before signing began (intact chains only)"
+    ).set_defaults(fn=cmd_sign_audit_log)
 
     args = p.parse_args(argv)
     return args.fn(args)

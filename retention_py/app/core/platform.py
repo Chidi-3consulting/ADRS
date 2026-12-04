@@ -3,6 +3,7 @@
 A platform role alone is not enough: the person must also use an address at the platform's
 own domain and sign in with two-factor, so a customer account that somehow gains the flag,
 or a stolen password, does not open every customer's data."""
+
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,7 @@ def is_platform_staff(user) -> bool:
 def require_platform(write: bool = False):
     def dependency(request: Request, db: Session = Depends(get_db)) -> dict:
         from app.models import User
+
         session = get_session(request)
         if not session or "user_id" not in session:
             raise HTTPException(status_code=303, detail="Sign in required", headers={"Location": "/login"})
@@ -38,4 +40,5 @@ def require_platform(write: bool = False):
         if write and user.platform_role not in WRITE_ROLES:
             raise HTTPException(status_code=403, detail="Support staff can view but not change.")
         return session
+
     return dependency

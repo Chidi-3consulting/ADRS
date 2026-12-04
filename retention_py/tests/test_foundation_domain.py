@@ -101,6 +101,7 @@ def test_welcome_email_contains_app_url(client, monkeypatch):
     # The welcome waits until the address is confirmed: follow the link in the first email.
     assert not any("is registered on SafeData" in h for h in sent)
     import re
-    link = re.search(r'/verify_email\?token=([A-Za-z0-9_\-]+)', "".join(sent)).group(0)
+
+    link = re.search(r"/verify_email\?token=([A-Za-z0-9_\-]+)", "".join(sent)).group(0)
     assert client.get(link).status_code == 200
     assert any(f'href="{APP_URL}"' in h and "is registered on SafeData" in h for h in sent)

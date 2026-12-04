@@ -76,7 +76,7 @@ def test_backup_is_encrypted_and_restorable(db, tmp_path, monkeypatch):
 
 
 def test_attachment_upload_and_download_use_storage(client, db, auth_user, login_as, tmp_path, monkeypatch):
-    from app.models import Attachment, DataCategory, DataRecord, Organization
+    from app.models import Attachment, DataCategory, DataRecord
 
     storage = LocalStorage(str(tmp_path))
     monkeypatch.setattr("app.routes.records.get_storage", lambda: storage)
@@ -223,7 +223,7 @@ def test_production_local_storage_requires_explicit_persistent_opt_in(tmp_path):
 
 
 def test_download_non_latin_filename(client, db, auth_user, login_as, tmp_path, monkeypatch):
-    from app.models import Attachment, DataCategory, DataRecord, Organization
+    from app.models import Attachment, DataCategory, DataRecord
 
     storage = LocalStorage(str(tmp_path))
     monkeypatch.setattr("app.routes.records.get_storage", lambda: storage)
