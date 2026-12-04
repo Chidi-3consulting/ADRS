@@ -78,6 +78,8 @@ def _patched_template_response(self, request, name, context=None, *args, **kwarg
     context["request"] = request
     session = get_session(request)
     context.setdefault("can", _template_can(request, session))
+    from app.core.oidc import enabled_providers
+    context.setdefault("sso_providers", [(p.name, p.label) for p in enabled_providers()])
     if session and "user_id" in session:
         context["is_platform_admin"] = session.get("is_platform_admin", False)
         context.setdefault("role_label", _role_label(session))
@@ -136,7 +138,7 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
-    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team
+    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team, sso
 )
 # Gap 14: Only enable debug in local dev mode — never in production or staging
 app = FastAPI(
@@ -196,6 +198,7 @@ app.include_router(import_records.router)
 app.include_router(ropa.router)
 app.include_router(structure.router)
 app.include_router(team.router)
+app.include_router(sso.router)
 app.include_router(api_v1.router, prefix="/api/v1")
 
 

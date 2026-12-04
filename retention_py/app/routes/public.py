@@ -143,11 +143,11 @@ def handle_login(
     # Check 2FA
     if user.twofa_enabled:
         redir = RedirectResponse(url="/login/2fa", status_code=303)
-        set_session(redir, {"2fa_pending_user": user.id})
+        set_session(redir, {"2fa_pending_user": user.id, "auth_method": "password"})
         return redir
 
     org = db.query(Organization).filter(Organization.id == user.organization_id).first()
-    session_data = build_session_data(user, org)
+    session_data = build_session_data(user, org, extra={"auth_method": "password"})
 
     # Gap 10: Regenerate CSRF token on login to prevent session fixation
     import secrets as _secrets
@@ -222,7 +222,8 @@ def handle_2fa(
 
     if ok:
         org = db.query(Organization).filter(Organization.id == user.organization_id).first()
-        session_data = build_session_data(user, org)
+        method = session.get("auth_method", "password")
+        session_data = build_session_data(user, org, extra={"auth_method": method})
 
         # Gap 10: Regenerate CSRF token on 2FA login
         import secrets as _secrets
@@ -232,7 +233,7 @@ def handle_2fa(
         db.commit()
 
         ip = request.client.host if request.client else "127.0.0.1"
-        log_audit(db, org.id, "2fa_login_success", "user", user.id, user.id, {"email": user.email}, ip)
+        log_audit(db, org.id, "2fa_login_success", "user", user.id, user.id, {"email": user.email, "method": method}, ip)
 
         redir = RedirectResponse(url="/dashboard", status_code=303)
         set_session(redir, session_data, request)

@@ -24,7 +24,7 @@ from app.models import (
     AuditLog, User, Notification, Organization, DataCategory, DataRecord,
     SystemSetting, OrganizationSetting, ConnectedSystem, ApiKey,
     IntakeQueue, DisposalDispatch, IntegrationLog, WebhookEndpoint,
-    AutoCategorizationRule, FieldMapping
+    AutoCategorizationRule, FieldMapping, UserIdentity
 )
 from app.core.sessions import active_for as active_sessions
 from app.auth import get_session, hash_password, verify_password, set_session, encrypt_totp_secret, decrypt_totp_secret
@@ -611,6 +611,7 @@ def view_profile(request: Request, db: Session = Depends(get_db)):
         "user": user,
         "active_sessions": active_sessions(db, user.id),
         "current_sid": session.get("_sid"),
+        "identities": db.query(UserIdentity).filter(UserIdentity.user_id == user.id).order_by(UserIdentity.id).all(),
     }))
 
 

@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, String, Text, ForeignKey,
-    DateTime, Date, Boolean, JSON, func, Table, Index, UniqueConstraint, text
+    DateTime, Date, Boolean, JSON, func, Table, Index, UniqueConstraint, text, false
 )
 from sqlalchemy import Enum as _SAEnum
 from sqlalchemy.orm import relationship
@@ -37,6 +37,10 @@ class Organization(Base):
     comp_ends_at = Column(DateTime, nullable=True)
     comp_reason = Column(String(255), nullable=True)
     comp_granted_by = Column(Integer, nullable=True)
+    # Single sign-on (app/core/oidc.py). Users of these Entra tenants are vouched for by the
+    # tenant itself; with sso_required, members (not Owners) cannot sign in with a password.
+    entra_tenant_ids = Column(JSON, nullable=True)
+    sso_required = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime, default=func.now(), nullable=False)
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
 
@@ -757,6 +761,21 @@ class Membership(Base):
     expires_at = Column(DateTime, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
+
+
+class UserIdentity(Base):
+    """An account at Microsoft or Google linked to a SafeData user (single sign-on)."""
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("provider", "subject", name="uq_identity"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(Enum("microsoft", "google", name="sso_provider"), nullable=False)
+    subject = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=False)
+    tenant_id = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
 
 
 class UserSession(Base):

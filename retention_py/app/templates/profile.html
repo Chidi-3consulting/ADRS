@@ -103,6 +103,33 @@
           </dl>
         </div>
       </div>
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="signin">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h6 fw-bold text-dark mb-0">Sign-in methods</h2>
+        </div>
+        <div class="card-body px-4 pb-4">
+          {% if request.query_params.get('sso_error') == 'already' %}
+            <div class="alert alert-danger small">That account is already connected to another SafeData user.</div>
+          {% elif request.query_params.get('sso_error') == 'required' %}
+            <div class="alert alert-danger small">Your organisation requires single sign-on, so keep at least one connected account.</div>
+          {% elif request.query_params.get('linked') %}
+            <div class="alert alert-success small">Connected. You can now sign in with it.</div>
+          {% endif %}
+          <p class="small text-muted">Your password always works{% if identities %}, and so do these accounts{% endif %}.</p>
+          {% for i in identities %}
+          <div class="d-flex justify-content-between align-items-center border rounded-3 px-3 py-2 mb-2 small">
+            <span><strong>{{ 'Microsoft' if i.provider == 'microsoft' else 'Google' }}</strong> &middot; {{ i.email }}</span>
+            <form method="post" action="/profile/identities/{{ i.id }}/remove" class="d-inline">
+              {{ csrf_field | safe }}
+              <button class="btn btn-outline-secondary btn-sm py-0">Disconnect</button>
+            </form>
+          </div>
+          {% endfor %}
+          {% for name, label in sso_providers %}
+          <a href="/sso/{{ name }}/start?purpose=link" class="btn btn-outline-primary btn-sm me-2 mt-1">Connect {{ label }}</a>
+          {% endfor %}
+        </div>
+      </div>
       <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="devices">
         <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
           <h2 class="h6 fw-bold text-dark mb-0">Signed-in devices</h2>

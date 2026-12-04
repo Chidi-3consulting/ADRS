@@ -214,7 +214,7 @@ def _constant_time_compare(a: str, b: str) -> bool:
 # Routes that don't require an active session
 PUBLIC_PATHS = (
     "/", "/login", "/register", "/logout", "/forgot_password", "/reset_password",
-    "/signup", "/legal", "/healthz", "/health", "/verify_email",
+    "/signup", "/legal", "/healthz", "/health", "/verify_email", "/sso/",
     "/invite/accept", "/domains/verify", "/static/", "/api/", "/openapi.json",
     "/api/docs", "/api/redoc", "/webhooks/", "/landing",
 )

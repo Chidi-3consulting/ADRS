@@ -24,6 +24,15 @@
         <div class="alert alert-danger small">{{ 'That password is not correct.' if existing_user else 'The two passwords do not match.' }}</div>
       {% endif %}
 
+      {% if sso_providers %}
+      <div class="d-grid gap-2 mb-3">
+        {% for name, label in sso_providers %}
+        <a href="/sso/{{ name }}/start?purpose=invite&amp;token={{ token | urlencode }}" class="btn btn-outline-primary fw-semibold">Accept with {{ label }}</a>
+        {% endfor %}
+      </div>
+      <div class="text-center small text-muted mb-3">or with a password</div>
+      {% endif %}
+
       <form method="post" action="/invite/accept">
         {{ csrf_field | safe }}
         <input type="hidden" name="token" value="{{ token }}">
