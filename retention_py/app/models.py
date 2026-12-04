@@ -36,7 +36,7 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
     email = Column(String(255), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
@@ -70,7 +70,7 @@ class DataCategory(Base):
     __tablename__ = "data_categories"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     retention_reason = Column(Text, nullable=True)
@@ -85,6 +85,9 @@ class DataCategory(Base):
     requires_dual_approval = Column(Boolean, default=False, nullable=False)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     review_frequency = Column(Enum("monthly", "quarterly", "annually"), default="quarterly", nullable=False)
+    # This category's own expiry-notice schedule, days before expiry ("365,180,30");
+    # empty means the organisation's schedule (notice_stages setting) applies.
+    notice_stages = Column(String(100), nullable=True)
     processing_role = Column(Enum("controller", "processor", "joint_controller"), default="controller", nullable=False)
     processor_name = Column(String(255), nullable=True)
     processor_contact = Column(String(255), nullable=True)
@@ -103,7 +106,7 @@ class CategoryRetentionRule(Base):
     __tablename__ = "category_retention_rules"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="CASCADE"), nullable=False)
     rule_name = Column(String(255), nullable=False)
     legal_basis = Column(Enum("legal_obligation", "contract", "consent", "legitimate_interest", "vital_interest", "public_task"), nullable=False)
@@ -127,7 +130,7 @@ class DataRecord(Base):
     __tablename__ = "data_records"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id"), nullable=False)
     retention_rule_id = Column(Integer, ForeignKey("category_retention_rules.id", ondelete="SET NULL"), nullable=True)
     original_category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
@@ -150,6 +153,8 @@ class DataRecord(Base):
     disposal_requested_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     review_flagged_at = Column(DateTime, nullable=True)
     escalation_sent_at = Column(DateTime, nullable=True)
+    # Smallest notice stage (days before expiry) already sent for the current end date.
+    last_notice_days = Column(Integer, nullable=True)
     legal_hold = Column(Boolean, default=False, nullable=False)
     legal_hold_reason = Column(Text, nullable=True)
     legal_hold_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -172,7 +177,7 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     action = Column(String(100), nullable=False)
     entity_type = Column(String(100), nullable=False)
     entity_id = Column(Integer, nullable=True)
@@ -189,7 +194,7 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     recipient_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     type = Column(String(100), nullable=False)
     related_record_id = Column(Integer, ForeignKey("data_records.id", ondelete="SET NULL"), nullable=True)
@@ -224,7 +229,7 @@ class ConnectedSystem(Base):
     __tablename__ = "connected_systems"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
     system_type = Column(Enum("crm", "core_banking", "hr_platform", "customer_db", "loan_management", "ecommerce", "custom"), default="custom", nullable=False)
     base_url = Column(String(500), nullable=True)
@@ -242,7 +247,7 @@ class ApiKey(Base):
     __tablename__ = "api_keys"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id"), nullable=False)
     key_name = Column(String(100), nullable=False)
     key_hash = Column(String(64), unique=True, nullable=False)
@@ -260,7 +265,7 @@ class FieldMapping(Base):
     __tablename__ = "field_mappings"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id"), nullable=False)
     external_object_type = Column(String(100), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id"), nullable=False)
@@ -274,7 +279,7 @@ class AutoCategorizationRule(Base):
     __tablename__ = "auto_categorization_rules"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id"), nullable=False)
     rule_name = Column(String(255), default="Auto Rule", nullable=False)
     object_type = Column(String(100), nullable=False)
@@ -290,7 +295,7 @@ class IntegrationLog(Base):
     __tablename__ = "integration_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id", ondelete="SET NULL"), nullable=True)
     api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
     direction = Column(Enum("inbound", "outbound"), nullable=False)
@@ -309,7 +314,7 @@ class IntakeQueue(Base):
     __tablename__ = "intake_queue"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id"), nullable=False)
     api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
     batch_id = Column(String(64), nullable=True)
@@ -326,7 +331,7 @@ class DisposalDispatch(Base):
     __tablename__ = "disposal_dispatches"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     record_id = Column(Integer, ForeignKey("data_records.id"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id"), nullable=False)
     dispatch_type = Column(Enum("delete", "anonymise", "archive"), nullable=False)
@@ -345,7 +350,7 @@ class ConsentSignal(Base):
     __tablename__ = "consent_signals"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     system_id = Column(Integer, ForeignKey("connected_systems.id"), nullable=False)
     external_ref = Column(String(255), nullable=False)
     signal_type = Column(Enum("withdrawal", "restriction", "erasure_request"), default="withdrawal", nullable=False)
@@ -361,7 +366,7 @@ class RopaEntry(Base):
     __tablename__ = "ropa_entries"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
     activity_name = Column(String(255), nullable=False)
     role_type = Column(Enum("controller", "processor"), default="controller", nullable=False)
@@ -393,7 +398,7 @@ class RopaProcessor(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     ropa_entry_id = Column(Integer, ForeignKey("ropa_entries.id", ondelete="CASCADE"), nullable=False)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     processor_name = Column(String(255), nullable=False)
     processor_contact = Column(String(255), nullable=True)
     processing_purpose = Column(Text, nullable=True)
@@ -411,7 +416,7 @@ class DpiaAssessment(Base):
     __tablename__ = "dpia_assessments"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     title = Column(String(255), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
     description = Column(Text, nullable=True)
@@ -433,7 +438,7 @@ class BreachIncident(Base):
     __tablename__ = "breach_incidents"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     reference = Column(String(50), nullable=False)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
@@ -453,7 +458,7 @@ class ConsentReceipt(Base):
     __tablename__ = "consent_receipts"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     record_id = Column(Integer, ForeignKey("data_records.id", ondelete="SET NULL"), nullable=True)
     data_subject_ref = Column(String(255), nullable=False)
     purpose = Column(String(255), nullable=False)
@@ -469,7 +474,7 @@ class WebhookEndpoint(Base):
     __tablename__ = "webhook_endpoints"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
     url = Column(String(500), nullable=False)
     event_types = Column(String(500), default="*", nullable=False)
@@ -522,7 +527,7 @@ class Attachment(Base):
     __tablename__ = "attachments"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     record_id = Column(Integer, ForeignKey("data_records.id", ondelete="CASCADE"), nullable=False)
     original_filename = Column(String(255), nullable=False)
     stored_filename = Column(String(255), nullable=False)
@@ -562,7 +567,7 @@ class ScheduleReview(Base):
     __tablename__ = "schedule_reviews"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id"), nullable=False)
     reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     review_date = Column(Date, nullable=False)
@@ -578,7 +583,7 @@ class PendingRecalculation(Base):
     __tablename__ = "pending_recalculations"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     record_id = Column(Integer, ForeignKey("data_records.id"), nullable=False)
     category_id = Column(Integer, ForeignKey("data_categories.id"), nullable=False)
     old_retention_end_date = Column(Date, nullable=False)
@@ -596,7 +601,7 @@ class ImportJob(Base):
     __tablename__ = "import_jobs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), default=1, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     imported_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     filename = Column(String(255), nullable=False)
     total_rows = Column(Integer, default=0, nullable=False)

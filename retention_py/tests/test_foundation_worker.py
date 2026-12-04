@@ -86,6 +86,7 @@ def test_registry_names():
         "backup",
         "dispatch",
         "intake",
+        "consent_retry",
         "audit_chain",
     }
 

@@ -29,6 +29,8 @@ from app.models import (
 from app.auth import get_session, hash_password, verify_password, set_session, encrypt_totp_secret, decrypt_totp_secret
 from app.config import APP_URL
 from app.helpers import get_country_regulation_labels, get_framework_badge, send_system_email, log_audit
+from app.core.notices import NOTICE_STAGE_CHOICES, format_stages, parse_stages
+from app.engine import notice_stages_for
 
 templates_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
 templates = Jinja2Templates(directory=templates_path)
@@ -42,7 +44,6 @@ NUMERIC_SETTINGS = {
     "default_retention_days": (0, 36500),
     "escalation_days": (0, 365),
     "consent_disposal_days": (0, 3650),
-    "notify_days_before_expiry": (0, 365),
 }
 
 
@@ -520,7 +521,10 @@ SETTINGS_SECTIONS = {
         "label": "Notification Rules",
         "description": "Control which events trigger alerts.",
         "keys": {
-            "notify_days_before_expiry": {"label": "Warn X Days Before Expiry", "type": "number", "placeholder": "30"},
+            "notice_stages": {"label": "Send expiry notices this long before the deletion date",
+                              "type": "stages",
+                              "help": "The shortest one starts the review: from then the record waits "
+                                      "for a disposal decision. Earlier ones are advance notice."},
             "enable_email_notifications": {"label": "Email Notifications (1=on, 0=off)", "type": "text", "placeholder": "1"},
         }
     },
@@ -570,9 +574,13 @@ def view_settings(
         section = SETTINGS_SECTIONS[sub_tab]
         fields = {}
         for key, meta in section["keys"].items():
-            val = _get_org_setting(db, org_id, key, meta.get("placeholder", ""))
+            if meta["type"] == "stages":
+                val = notice_stages_for(db, org_id)
+            else:
+                val = _get_org_setting(db, org_id, key, meta.get("placeholder", ""))
             fields[key] = {"meta": meta, "value": val}
         context_data.update({
+            "notice_stage_choices": NOTICE_STAGE_CHOICES,
             "general_sections": SETTINGS_SECTIONS,
             "sub_tab": sub_tab,
             "active_section": section,
@@ -670,6 +678,14 @@ async def save_settings_post(request: Request, db: Session = Depends(get_db)):
         bad = []
         clean = {}
         for key in section["keys"]:
+            if section["keys"][key]["type"] == "stages":
+                picked = [str(v).strip() for v in form.getlist(key)]
+                stages = parse_stages(",".join(picked), allowed=NOTICE_STAGE_CHOICES)
+                if not stages or len(stages) != len(set(picked)):
+                    bad.append(section["keys"][key]["label"])
+                else:
+                    clean[key] = format_stages(stages)
+                continue
             if key in form:
                 val = str(form[key]).strip()
                 if key.endswith("_pass") and val == "":

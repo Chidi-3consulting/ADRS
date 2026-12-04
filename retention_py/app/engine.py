@@ -21,6 +21,7 @@ from app.models import (
 )
 from app.helpers import log_audit
 from app.core.clock import business_today, business_date
+from app.core.notices import DEFAULT_STAGES, parse_stages, stage_label
 
 
 # ── Settings Helper ──
@@ -55,6 +56,32 @@ def get_org_setting(db: Session, org_id: int, key: str, default: str = "") -> st
     # Fall back to system setting
     sys_row = db.query(SystemSetting).filter(SystemSetting.setting_key == key).first()
     return sys_row.setting_value if sys_row else default
+
+
+def notice_stages_for(db: Session, org_id: int, category: DataCategory = None) -> list:
+    """Days-before-expiry notice stages, largest first.
+
+    The category's own schedule wins, then the organisation's ``notice_stages`` setting,
+    then the single number saved by the older "Warn X Days Before Expiry" field
+    (``notify_days_before_expiry``) or ``review_alert_days``, then one month."""
+    if category is not None and getattr(category, "notice_stages", None):
+        stages = parse_stages(category.notice_stages)
+        if stages:
+            return stages
+    stages = parse_stages(get_org_setting(db, org_id, "notice_stages", ""))
+    if stages:
+        return stages
+    for legacy in ("notify_days_before_expiry", "review_alert_days"):
+        stages = parse_stages(get_org_setting(db, org_id, legacy, ""))
+        if stages:
+            return stages[:1]
+    return list(DEFAULT_STAGES)
+
+
+def review_window_days(db: Session, org_id: int) -> int:
+    """How many days before expiry an organisation's records count as "due soon":
+    its review (smallest) notice stage."""
+    return min(notice_stages_for(db, org_id))
 
 
 # ── Notification Helpers  ──
@@ -249,8 +276,12 @@ def projected_end_date(db: Session, record: DataRecord, consent_withdrawn_at=Non
 
 
 def calculate_retention_end_date(db: Session, record: DataRecord):
-    """Set record.retention_end_date. Every intake and change path calls this one function."""
-    record.retention_end_date = projected_end_date(db, record)
+    """Set record.retention_end_date. Every intake and change path calls this one function.
+    A new end date restarts the record's expiry-notice schedule."""
+    new_end = projected_end_date(db, record)
+    if new_end != record.retention_end_date:
+        record.last_notice_days = None
+    record.retention_end_date = new_end
 
 
 def retention_clock(record: DataRecord, trigger: str, today: date = None, due_soon_days: int = 30) -> dict:
@@ -532,35 +563,66 @@ def run_retention_checks(db: Session, org_id: int, dry_run: bool = False) -> dic
             "retention_end_date": r.retention_end_date, "action": action,
         })
 
+    results["advance_notices"] = 0
+
     # Settings
-    review_alert_days = _int_setting(db, org_id, "review_alert_days", 30)
     escalation_days = _int_setting(db, org_id, "escalation_days", 14)
+    org_stages = notice_stages_for(db, org_id)
+    category_stages = {
+        c.id: notice_stages_for(db, org_id, c)
+        for c in db.query(DataCategory).filter(
+            DataCategory.organization_id == org_id,
+            DataCategory.notice_stages != None,  # noqa: E711
+            DataCategory.notice_stages != "",
+        ).all()
+    }
+    horizon = max([org_stages[0]] + [s[0] for s in category_stages.values()])
 
     today = business_today()
 
     # Every record is on one clock: retention_end_date (see calculate_retention_end_date).
     # Records whose clock has not started yet (end date empty) are left alone.
 
-    # ── Step 1: Flag records approaching their retention end date (all clock types) ──
-    flag_threshold = today + timedelta(days=review_alert_days)
-    records_to_flag = db.query(DataRecord).filter(
+    # ── Step 1: Expiry notices by stage (e.g. 1 year, 6 months, 1 month before) ──
+    # Each stage is sent once per end date (last_notice_days). Only the closest stage a
+    # record has reached is sent, so a record first seen 10 days out gets one notice, not
+    # a year's worth. The smallest stage flags the record for review.
+    candidates = db.query(DataRecord).filter(
         DataRecord.organization_id == org_id,
         DataRecord.status == "active",
         DataRecord.legal_hold == False,
         DataRecord.deleted_at == None,
         DataRecord.retention_end_date != None,
-        DataRecord.retention_end_date <= flag_threshold,
+        DataRecord.retention_end_date <= today + timedelta(days=horizon),
     ).all()
 
     newly_flagged = []
-    for r in records_to_flag:
-        if not dry_run:  # a simulation must leave every record untouched
-            r.status = "due_review"
-            r.review_flagged_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        flagged_ids.add(r.id)
-        newly_flagged.append(r)
-        results["flagged"] += 1
-        plan(r, "flag_for_review")
+    advance = {}  # stage -> records given a heads-up in this run
+    for r in candidates:
+        stages = category_stages.get(r.category_id, org_stages)
+        days_left = (r.retention_end_date - today).days
+        reached = [s for s in stages if days_left <= s]
+        if not reached:
+            continue
+        stage = min(reached)
+        if stage == stages[-1]:
+            if not dry_run:  # a simulation must leave every record untouched
+                r.status = "due_review"
+                r.review_flagged_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                r.last_notice_days = stage
+            flagged_ids.add(r.id)
+            newly_flagged.append(r)
+            results["flagged"] += 1
+            plan(r, "flag_for_review")
+        elif r.last_notice_days is None or stage < r.last_notice_days:
+            if not dry_run:
+                r.last_notice_days = stage
+            advance.setdefault(stage, []).append(r)
+            results["advance_notices"] += 1
+            plan(r, f"notice_{stage}_days")
+
+    if advance and not dry_run:
+        db.commit()
 
     if results["flagged"] > 0 and not dry_run:
         db.commit()
@@ -627,6 +689,10 @@ def run_retention_checks(db: Session, org_id: int, dry_run: bool = False) -> dic
             results["skipped_dual"] += 1
             plan(r, "needs_approval")
 
+    # Escalation counts from the deletion date: still waiting for a decision this many
+    # days after expiry -> tell the DPOs and admins.
+    esc_cutoff = today - timedelta(days=escalation_days)
+
     if dry_run:
         # Read-only from here on: no escalation stamps, notifications, e-mails or audit rows.
         results["escalated"] = db.query(DataRecord).filter(
@@ -635,9 +701,8 @@ def run_retention_checks(db: Session, org_id: int, dry_run: bool = False) -> dic
             DataRecord.legal_hold == False,
             DataRecord.deleted_at == None,
             DataRecord.escalation_sent_at == None,
-            DataRecord.review_flagged_at != None,
-            DataRecord.review_flagged_at
-            <= datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=escalation_days),
+            DataRecord.retention_end_date != None,
+            DataRecord.retention_end_date <= esc_cutoff,
         ).count()
         return results
 
@@ -650,15 +715,14 @@ def run_retention_checks(db: Session, org_id: int, dry_run: bool = False) -> dic
                   {"dual_approval_skipped": results["skipped_dual"]}, None)
 
     # ── Step 4: Escalation (B7) ──
-    esc_threshold = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=escalation_days)
     esc_records = db.query(DataRecord).filter(
         DataRecord.organization_id == org_id,
         DataRecord.status == "due_review",
         DataRecord.legal_hold == False,
         DataRecord.deleted_at == None,
         DataRecord.escalation_sent_at == None,
-        DataRecord.review_flagged_at != None,
-        DataRecord.review_flagged_at <= esc_threshold,
+        DataRecord.retention_end_date != None,
+        DataRecord.retention_end_date <= esc_cutoff,
     ).all()
 
     if esc_records:
@@ -676,28 +740,42 @@ def run_retention_checks(db: Session, org_id: int, dry_run: bool = False) -> dic
     # ── Step 5: Tell category owners (DPO fallback) about records that just became due ──
     # Only records flagged in this run, so owners get one notice and one e-mail per
     # record instead of a daily repeat; unread notices get the follow-up in step 6.
-    by_owner = {}
-    for r in newly_flagged:
-        owner_id = r.category.owner_id if r.category else 0
-        by_owner.setdefault(owner_id or 0, []).append(r)
-
+    # Earlier stages (e.g. 1 year, 6 months) are a heads-up: one digest per owner per stage.
     dpos = db.query(User).filter(User.organization_id == org_id, User.role == "dpo").all()
-    for owner_id, recs in by_owner.items():
-        targets = [db.query(User).filter(User.id == owner_id).first()] if owner_id else dpos
-        soonest = min((x.retention_end_date for x in recs if x.retention_end_date), default=None)
-        refs = ", ".join(x.record_reference for x in recs[:5]) + (" and more" if len(recs) > 5 else "")
-        subject = f"{len(recs)} record(s) reach their deletion date soon"
-        message = (f"{len(recs)} record(s) reach the end of their retention period"
-                   f"{' from ' + soonest.isoformat() if soonest else ''}: {refs}. "
-                   "Review them before the deletion date.")
-        for target in targets:
-            if target:
-                create_notification(db, org_id, target.id, "review_due", subject, message,
-                                    recs[0].id if recs else None, not bool(owner_id))
-                if target.email and target.is_active and not target.deleted_at:
-                    _send_event_email(target.email, target.name or target.email,
-                                      subject, message, "review_due")
-                results["review_notifications"] += 1
+
+    def notify_owners(records, kind, subject_for, closing):
+        by_owner = {}
+        for r in records:
+            owner_id = r.category.owner_id if r.category else 0
+            by_owner.setdefault(owner_id or 0, []).append(r)
+        sent = 0
+        for owner_id, recs in by_owner.items():
+            targets = [db.query(User).filter(User.id == owner_id).first()] if owner_id else dpos
+            soonest = min((x.retention_end_date for x in recs if x.retention_end_date), default=None)
+            refs = ", ".join(x.record_reference for x in recs[:5]) + (" and more" if len(recs) > 5 else "")
+            subject = subject_for(len(recs))
+            message = (f"{len(recs)} record(s) reach the end of their retention period"
+                       f"{' from ' + soonest.isoformat() if soonest else ''}: {refs}. {closing}")
+            for target in targets:
+                if target:
+                    create_notification(db, org_id, target.id, kind, subject, message,
+                                        recs[0].id if recs else None, not bool(owner_id))
+                    if target.email and target.is_active and not target.deleted_at:
+                        _send_event_email(target.email, target.name or target.email,
+                                          subject, message, kind)
+                    sent += 1
+        return sent
+
+    results["review_notifications"] += notify_owners(
+        newly_flagged, "review_due",
+        lambda n: f"{n} record(s) reach their deletion date soon",
+        "Review them before the deletion date.")
+    for stage in sorted(advance, reverse=True):
+        label = stage_label(stage)
+        results["review_notifications"] += notify_owners(
+            advance[stage], "retention_notice",
+            lambda n, label=label: f"{n} record(s) reach their deletion date in {label}",
+            "No action is needed yet: this is advance notice so you can plan.")
 
     # ── Step 6: Follow-up notifications (unread > 3 days) ──
     results["follow_ups"] = engine_send_follow_ups(db, org_id)
@@ -1116,10 +1194,7 @@ def compliance_metrics(db: Session, org_id: int) -> dict:
     ).scalar() or 0
 
     # Same clock states as the data collection page, counted by date.
-    try:
-        window = int(get_org_setting(db, org_id, "review_alert_days", "30") or 30)
-    except ValueError:
-        window = 30
+    window = review_window_days(db, org_id)
     held_now = and_(DR.organization_id == org_id, DR.deleted_at == None,  # noqa: E711
                     DR.status != "disposed", DR.legal_hold == False)  # noqa: E712
     clock_due = db.query(func.count(DR.id)).filter(
@@ -1403,10 +1478,7 @@ def upcoming_deadlines(db: Session, org_id: int, limit: int = 15) -> list:
     """
     from sqlalchemy.orm import aliased
     today = business_today()
-    try:
-        window = int(get_org_setting(db, org_id, "review_alert_days", "30") or 30)
-    except ValueError:
-        window = 30
+    window = review_window_days(db, org_id)
 
     # Single JOIN query — eliminates the N+1 pattern
     DC = aliased(DataCategory)
@@ -1645,79 +1717,95 @@ def dismiss_onboarding_notifications(db: Session, org_id: int, user_id: int) -> 
 #   Audit Chain Integrity Verification
 # ═══════════════════════════════════════════════════════════════════════════
 
-def verify_audit_chain(db: Session, org_id: int = None, limit: int = 5000) -> dict:
-    """
-    Verify the SHA-256 HMAC audit chain for an organisation's log entries.
-    P1 fix: Caps verification at `limit` most-recent logs for performance
-    (full chain verification is expensive on large tables).
-
-    Returns:
-        {
-            "ok": bool,                  # True if chain is intact
-            "verified_count": int,       # Number of entries verified
-            "first_broken_log_id": int,  # ID of first broken entry (or None)
-        }
-    """
+def _audit_row_hash_ok(entry, prev_hash: str) -> bool:
+    """Does the stored row_hash match the row's content linked to prev_hash? Accepts the
+    current format (with created_at) and the older one without it."""
     import hashlib as _hashlib
+    import json as _jj
 
-    # Walk the continuous cryptographic chain to maintain parent-child hash continuity
-    # The most recent `limit` entries, oldest first. (Taking the oldest `limit` meant that once
-    # the ledger passed that size, new entries were never checked.)
-    all_logs = list(reversed(db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()))
+    details_str = ""
+    if entry.details is not None:
+        details_str = entry.details if isinstance(entry.details, str) else             _jj.dumps(entry.details, sort_keys=True, ensure_ascii=False)
+    payload = "|".join([
+        str(entry.organization_id or ""),
+        entry.action or "",
+        entry.entity_type or "",
+        str(entry.entity_id) if entry.entity_id is not None else "",
+        str(entry.performed_by) if entry.performed_by is not None else "",
+        details_str,
+        str(entry.ip_address or ""),
+        prev_hash,
+    ])
+    if entry.row_hash == _hashlib.sha256(payload.encode("utf-8")).hexdigest():
+        return True
+    created_at_str = entry.created_at.strftime("%Y-%m-%d %H:%M:%S") if entry.created_at else ""
+    modern = payload + "|" + created_at_str
+    return entry.row_hash == _hashlib.sha256(modern.encode("utf-8")).hexdigest()
 
-    chain_ok = True
-    first_broken_id = None
-    prev_h = all_logs[0].prev_hash if all_logs and all_logs[0].prev_hash else ("0" * 64)
+
+def _verify_org_chain(db: Session, org_id: int, limit: int) -> dict:
+    """Walk one organisation's most recent `limit` entries, oldest first.
+
+    Each entry must link to the organisation's previous entry. Entries written before the
+    ledger was split per organisation (December 2026) linked to the newest entry of *any*
+    organisation; such a link is accepted only until the organisation's first per-organisation
+    link, so a deleted or edited entry is still caught in both eras."""
+    zero = "0" * 64
+    rows = list(reversed(
+        db.query(AuditLog).filter(AuditLog.organization_id == org_id)
+        .order_by(AuditLog.id.desc()).limit(limit).all()
+    ))
+
+    def global_previous(entry_id):
+        row = db.query(AuditLog.row_hash).filter(AuditLog.id < entry_id).order_by(AuditLog.id.desc()).first()
+        return (row[0] if row else None) or zero
+
+    expected = (rows[0].prev_hash or zero) if rows else zero
+    legacy_links_allowed = True
+    prev_id = None
     verified = 0
-
-    for entry in all_logs:
-        # Skip entries that were created before row_hash was implemented
-        if not entry.row_hash:
-            prev_h = prev_h  # chain continues from last known good hash
+    for entry in rows:
+        if not entry.row_hash:  # written before row hashes existed
             verified += 1
             continue
+        link = entry.prev_hash or zero
+        if link == expected:
+            # Directly adjacent ids: the global and per-organisation predecessor are the same
+            # row, so the link says nothing about which era it is from (and needs no query).
+            adjacent = prev_id is not None and prev_id == entry.id - 1
+            if legacy_links_allowed and not adjacent and link != global_previous(entry.id):
+                legacy_links_allowed = False
+        elif not (legacy_links_allowed and link == global_previous(entry.id)):
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id}
+        if not _audit_row_hash_ok(entry, link):
+            return {"ok": False, "verified_count": verified, "first_broken_log_id": entry.id}
+        expected = entry.row_hash
+        prev_id = entry.id
+        verified += 1
+    return {"ok": True, "verified_count": verified, "first_broken_log_id": None}
 
-        import json as _jj
-        details_str = ""
-        if entry.details is not None:
-            if isinstance(entry.details, str):
-                details_str = entry.details
-            else:
-                details_str = _jj.dumps(entry.details, sort_keys=True, ensure_ascii=False)
 
-        payload = "|".join([
-            str(entry.organization_id or ""),
-            entry.action or "",
-            entry.entity_type or "",
-            str(entry.entity_id) if entry.entity_id is not None else "",
-            str(entry.performed_by) if entry.performed_by is not None else "",
-            details_str,
-            str(entry.ip_address or ""),
-            prev_h,
-        ])
-        # Legacy hash format (without created_at in payload)
-        computed = _hashlib.sha256(payload.encode("utf-8")).hexdigest()
+def verify_audit_chain(db: Session, org_id: int = None, limit: int = 5000) -> dict:
+    """Verify the audit hash chain of one organisation (its most recent `limit` entries), or,
+    with org_id None, of every organisation (``broken_organisations`` lists the failures).
 
-        if entry.row_hash != computed:
-            # Try modern format with created_at appended
-            created_at_str = entry.created_at.strftime("%Y-%m-%d %H:%M:%S") if entry.created_at else ""
-            payload_modern = payload + "|" + created_at_str
-            computed_modern = _hashlib.sha256(payload_modern.encode("utf-8")).hexdigest()
-            if entry.row_hash != computed_modern:
-                chain_ok = False
-                first_broken_id = entry.id
-                break
-
-        prev_h = entry.row_hash
-        if org_id is None or entry.organization_id == org_id:
-            verified += 1
-
-    return {
-        # New structured keys (used by API endpoints and P1 fix in app_pages.py)
-        "ok": chain_ok,
-        "verified_count": verified,
-        "first_broken_log_id": first_broken_id,
-        # Backward-compatible keys (required by existing tests)
-        "checked": verified,
-        "broken_at": first_broken_id,
-    }
+    Returns {"ok", "verified_count", "first_broken_log_id", plus the older keys
+    "checked" and "broken_at"}."""
+    if org_id is not None:
+        result = _verify_org_chain(db, org_id, limit)
+        broken_orgs = [] if result["ok"] else [org_id]
+    else:
+        result = {"ok": True, "verified_count": 0, "first_broken_log_id": None}
+        broken_orgs = []
+        for (oid,) in db.query(AuditLog.organization_id).distinct().order_by(AuditLog.organization_id).all():
+            part = _verify_org_chain(db, oid, limit)
+            result["verified_count"] += part["verified_count"]
+            if not part["ok"]:
+                broken_orgs.append(oid)
+                result["ok"] = False
+                if result["first_broken_log_id"] is None:
+                    result["first_broken_log_id"] = part["first_broken_log_id"]
+    result["broken_organisations"] = broken_orgs
+    result["checked"] = result["verified_count"]
+    result["broken_at"] = result["first_broken_log_id"]
+    return result

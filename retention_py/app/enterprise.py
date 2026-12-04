@@ -11,7 +11,7 @@ from app.core.clock import business_today
 import json
 import hashlib
 import secrets
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 
 import httpx
 from sqlalchemy import func
@@ -213,7 +213,7 @@ def auto_categorize(db: Session, system_id: int, object_type: str, metadata: dic
 # ---------------------------------------------------------------------------
 
 def enqueue_intake(db: Session, system_id: int, api_key_id: int, batch_id: str,
-                   payload: dict, org_id: int = 1) -> int:
+                   payload: dict, *, org_id: int) -> int:
     """Insert a record into the intake queue. Returns queue id."""
     item = IntakeQueue(
         organization_id=org_id,
@@ -274,6 +274,22 @@ def process_intake_item(db: Session, item) -> dict:
             raise RuntimeError("object_type and external_ref are required")
 
         category_id = payload.get("category_id") or auto_categorize(db, item.system_id, object_type, metadata)
+        category = None
+        if category_id:
+            # Only a live category of the queue item's own organisation; a category id taken
+            # from the payload must never place a record in another organisation.
+            category = db.query(DataCategory).filter(
+                DataCategory.id == int(category_id),
+                DataCategory.organization_id == item.organization_id,
+                DataCategory.deleted_at == None,  # noqa: E711
+            ).first()
+            if not category:
+                item.status = "failed"
+                item.error = "category_not_in_organisation"
+                item.attempts = (item.attempts or 0) + 1
+                item.processed_at = datetime.utcnow()
+                db.commit()
+                return {"status": "failed", "record_id": None, "error": "category_not_in_organisation"}
         if not category_id:
             item.status = "failed"
             item.error = "no_matching_rule"
@@ -289,11 +305,10 @@ def process_intake_item(db: Session, item) -> dict:
             db.commit()
             return {"status": "duplicate", "record_id": None, "error": None}
 
-        category = db.query(DataCategory).filter(DataCategory.id == int(category_id)).first()
         collection_date = payload.get("collection_date") or business_today().isoformat()
         retention_end = _compute_retention_end(category, collection_date)
 
-        org_id = category.organization_id if category else (item.organization_id or 1)
+        org_id = item.organization_id
         record = DataRecord(
             organization_id=org_id,
             category_id=int(category_id),
@@ -366,7 +381,7 @@ def process_intake_queue(db: Session, limit: int = 100) -> dict:
 # ---------------------------------------------------------------------------
 
 def record_consent_signal(db: Session, system_id: int, external_ref: str,
-                          signal_type: str, payload: dict = None, org_id: int = 1) -> dict:
+                          signal_type: str = "withdrawal", payload: dict = None, *, org_id: int) -> dict:
     """Record an inbound consent signal and attempt to match it to a record."""
     signal = ConsentSignal(
         organization_id=org_id,
@@ -384,40 +399,76 @@ def record_consent_signal(db: Session, system_id: int, external_ref: str,
     return {"signal_id": signal.id, "matched": matched["matched"], "record_id": matched["record_id"]}
 
 
+def _signal_details(signal) -> tuple:
+    """(category_id, withdrawal time) from a signal's stored request. The withdrawal time is
+    the one the source system reported, else when SafeData received the signal."""
+    try:
+        raw = json.loads(signal.raw_payload) if isinstance(signal.raw_payload, str) else (signal.raw_payload or {})
+    except (json.JSONDecodeError, TypeError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    withdrawn = signal.created_at or datetime.utcnow()
+    value = str(raw.get("withdrawn_at") or "").strip()
+    if value:
+        try:
+            dt = datetime.strptime(value, "%Y-%m-%d") if len(value) == 10 else                 datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+            withdrawn = dt
+        except ValueError:
+            pass
+    category_id = raw.get("category_id")
+    return (int(category_id) if str(category_id or "").isdigit() else None), withdrawn
+
+
 def match_consent_signal(db: Session, signal_id: int) -> dict:
-    """Try to match a pending/unmatched consent signal to a record."""
+    """Try to match a pending/unmatched consent signal to records of the signal's own
+    organisation (same reference, and the same category when the signal named one)."""
     signal = db.query(ConsentSignal).filter(ConsentSignal.id == signal_id).first()
     if not signal or signal.status == "processed":
         return {"matched": False, "record_id": None}
 
-    record = db.query(DataRecord).join(DataCategory, DataRecord.category_id == DataCategory.id).filter(
+    category_id, withdrawn = _signal_details(signal)
+    query = db.query(DataRecord).filter(
+        DataRecord.organization_id == signal.organization_id,
         DataRecord.record_reference == signal.external_ref,
-        DataCategory.disposal_trigger == "consent_withdrawal",
-        DataRecord.deleted_at == None,
+        DataRecord.deleted_at == None,  # noqa: E711
         DataRecord.status != "disposed",
-    ).first()
+    )
+    if category_id:
+        query = query.filter(DataRecord.category_id == category_id)
+    records = query.all()
 
-    if not record:
+    if not records:
         signal.status = "unmatched"
         db.commit()
         return {"matched": False, "record_id": None}
 
     from app.engine import calculate_retention_end_date
-    record.consent_withdrawn_at = datetime.utcnow()
-    calculate_retention_end_date(db, record)
+    changed = []
+    for record in records:
+        if record.consent_withdrawn_at is None:
+            record.consent_withdrawn_at = withdrawn
+            record.consent_withdrawn_by = None  # from a connected system, not a user
+            calculate_retention_end_date(db, record)
+            changed.append(record)
     signal.status = "processed"
-    signal.record_id = record.id
+    signal.record_id = records[0].id
     signal.processed_at = datetime.utcnow()
     db.commit()
 
-    log_audit(db, record.organization_id, "consent_withdrawn", "data_record",
-              record.id, None, {"source": "enterprise_signal", "external_ref": signal.external_ref}, None)
-    return {"matched": True, "record_id": record.id}
+    for record in changed:
+        log_audit(db, signal.organization_id, "consent_withdrawn", "data_record", record.id, None,
+                  {"source": "enterprise_signal", "external_ref": signal.external_ref,
+                   "signal_id": signal.id}, None)
+    return {"matched": True, "record_id": records[0].id}
 
 
 def retry_unmatched_consent_signals(db: Session) -> int:
-    """Retry all unmatched consent signals from the last 7 days. Returns count newly matched."""
-    cutoff = datetime.utcnow() - timedelta(days=7)
+    """Retry unmatched consent signals from the last 30 days: a withdrawal can arrive before
+    the source system has sent the record itself. Returns count newly matched."""
+    cutoff = datetime.utcnow() - timedelta(days=30)
     signals = db.query(ConsentSignal).filter(
         ConsentSignal.status == "unmatched",
         ConsentSignal.created_at >= cutoff,
