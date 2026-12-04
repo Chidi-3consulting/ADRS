@@ -69,7 +69,11 @@ def entity_id(db):
 @pytest.fixture(scope="function")
 def client(db):
     def override_get_db():
-        yield db
+        try:
+            yield db
+        finally:
+            from app.core.tenancy import clear
+            clear(db)  # the app gets a fresh session per request; the shared test one must forget
     from app.core import sessions
     app.dependency_overrides[get_db] = override_get_db
     sessions._provider = lambda: db

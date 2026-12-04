@@ -131,6 +131,8 @@ if os.path.exists(static_path):
 
 
 # ── Register Routers ──
+from app.core import tenancy as _tenancy  # noqa: E402,F401  (registers the per-request group/scope filter)
+
 app.include_router(public.router)
 app.include_router(dashboard.router)
 app.include_router(categories.router)

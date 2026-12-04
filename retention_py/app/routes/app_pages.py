@@ -805,6 +805,29 @@ def view_profile(request: Request, db: Session = Depends(get_db)):
     }))
 
 
+@router.post("/context/switch")
+def switch_group(request: Request, organization_id: int = Form(...), db: Session = Depends(get_db)):
+    """Move this browser into another group the user belongs to (a consultant, an auditor)."""
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    from app.auth import build_session_data
+    from app.core.sessions import live_roles, revoke
+    from app.models import Organization
+    if not live_roles(db, session["user_id"], organization_id):
+        raise HTTPException(status_code=403, detail="You are not a member of that organisation")
+    user, org = db.get(User, session["user_id"]), db.get(Organization, organization_id)
+    if org is None or org.status == "suspended":
+        raise HTTPException(status_code=403, detail="That organisation is not available")
+    if session.get("_sid"):
+        revoke(db, session["_sid"])
+    redir = RedirectResponse(url="/dashboard", status_code=303)
+    set_session(redir, build_session_data(user, org), request)
+    log_audit(db, organization_id, "group_switched", "user", user.id, user.id,
+              {"from_org": session["org_id"]}, request.client.host if request.client else None)
+    return redir
+
+
 @router.post("/profile/sessions/revoke-others")
 def revoke_other_sessions(request: Request, db: Session = Depends(get_db)):
     session = get_session(request)
