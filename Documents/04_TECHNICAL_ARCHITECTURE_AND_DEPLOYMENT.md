@@ -232,6 +232,10 @@ All dependencies are specified in `requirements.txt`:
 | `APP_URL` | `http://127.0.0.1:8200` | Base URL for generated links |
 | `SECRET_KEY` | *(dev default)* | Session signing key (must be random in production) |
 | `AUDIT_SIGNING_KEYS` | *(derived from SECRET_KEY)* | Audit signing keys, `k2:<secret>,k1:<older>` (first signs, all verify; at least 32 characters each) |
+| `SAFEDATA_REQUIRE_ADMIN_2FA` | `1` | `0` lets Owners and Administrators work without two-factor sign-in (tests only) |
+| `TRUSTED_PROXY_HOPS` | `0` | How many proxies sit in front of the app; the visitor's address is read from that entry of `X-Forwarded-For`, counted from the right. `0` ignores the header. **Check on each host** by logging the header and the peer address once: a wrong value lets visitors pick their address, or counts everyone as one visitor (then per-address limits on sign-in and sign-up hit everyone) |
+| `REGISTER_PER_IP_PER_HOUR` | `5` | New sign-ups allowed from one address an hour |
+| `REGISTER_PER_DOMAIN_PER_DAY` | `3` | New sign-ups allowed for one company domain a day, whatever the address |
 | `PLATFORM_EMAIL_DOMAIN` | `3consult-ng.com` | Platform staff must use an address at this domain |
 | `SSO_MICROSOFT_CLIENT_ID` / `SSO_MICROSOFT_CLIENT_SECRET` | *(unset: not offered)* | Microsoft Entra ID app (multi-tenant, "Accounts in any organizational directory"); redirect URI `<APP_URL>/sso/microsoft/callback`. Add the optional ID-token claim `xms_edov` |
 | `SSO_GOOGLE_CLIENT_ID` / `SSO_GOOGLE_CLIENT_SECRET` | *(unset: not offered)* | Google OAuth client (web application); redirect URI `<APP_URL>/sso/google/callback` |

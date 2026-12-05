@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 import secrets
 import hashlib
 
+from app.core.net import client_ip
 from app.database import get_db
 from app.config import APP_URL, APP_HOST
 from app.models import User, Organization, DataCategory, PasswordReset
@@ -103,7 +104,7 @@ def handle_login(
     db: Session = Depends(get_db)
 ):
     email = email.strip().lower()
-    ip = request.client.host if request.client else "127.0.0.1"
+    ip = client_ip(request)
 
     # ── Brute-force throttle check ──
     wait = login_throttle_seconds(db, email, ip)
@@ -206,7 +207,7 @@ def handle_2fa(
         return redir
 
     from app.auth import decrypt_totp_secret
-    ip = request.client.host if request.client else "127.0.0.1"
+    ip = client_ip(request)
     # A six-digit code can be guessed if attempts are free: share the sign-in failure throttle.
     wait = login_throttle_seconds(db, user.email, ip)
     if wait > 0:
@@ -244,7 +245,7 @@ def handle_2fa(
         user.last_login_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
 
-        ip = request.client.host if request.client else "127.0.0.1"
+        ip = client_ip(request)
         log_audit(db, org.id, "2fa_login_success", "user", user.id, user.id, {"email": user.email, "method": method}, ip)
 
         redir = RedirectResponse(url="/dashboard", status_code=303)
@@ -399,7 +400,7 @@ def handle_reset_password(
         # Gap 3: Record in password history
         record_password_history(db, user.id, new_hash)
 
-        ip = request.client.host if request.client else "127.0.0.1"
+        ip = client_ip(request)
         log_audit(db, user.organization_id, "password_reset_completed", "user", user.id, user.id, {"email": email}, ip)
 
     return templates.TemplateResponse(request=request, name="reset_password.html", context={
@@ -407,6 +408,27 @@ def handle_reset_password(
         "wl_name": "SafeData",
         "ok": True
     })
+
+
+# Sign-up limits: a bot cannot create workspaces or send verification mail without end. The
+# domain limit holds even when the visitor's address cannot be trusted (app/core/net.py).
+REGISTER_PER_IP_PER_HOUR = int(os.environ.get("REGISTER_PER_IP_PER_HOUR", "5"))
+REGISTER_PER_DOMAIN_PER_DAY = int(os.environ.get("REGISTER_PER_DOMAIN_PER_DAY", "3"))
+VERIFICATION_EMAILS_PER_HOUR = 3
+
+
+def _registration_limited(db: Session, ip: str, domain: str) -> bool:
+    from app.core.clock import utcnow
+    from app.models import AuditLog
+    now = utcnow()
+    by_ip = db.query(AuditLog).filter(
+        AuditLog.action == "user_registered", AuditLog.ip_address == ip,
+        AuditLog.created_at >= now - timedelta(hours=1),
+    ).execution_options(skip_tenant_filter=True).count()
+    by_domain = db.query(Organization).filter(
+        Organization.primary_domain == domain, Organization.created_at >= now - timedelta(days=1),
+    ).execution_options(skip_tenant_filter=True).count()
+    return by_ip >= REGISTER_PER_IP_PER_HOUR or by_domain >= REGISTER_PER_DOMAIN_PER_DAY
 
 
 @router.get("/register", response_class=HTMLResponse)
@@ -450,8 +472,8 @@ def handle_register(
     domain = domain.rstrip('/')
 
     # Helper: return to form with error + retained values
-    def _error(msg: str):
-        return templates.TemplateResponse(request=request, name="register.html", context={
+    def _error(msg: str, status_code: int = 200):
+        return templates.TemplateResponse(request=request, name="register.html", status_code=status_code, context={
             "page_title": "Start Free Trial | SafeData",
             "countries": SafeData_SUPPORTED_COUNTRIES,
             "wl_name": "SafeData",
@@ -463,6 +485,11 @@ def handle_register(
             "form_email": email,
             "form_country": country,
         })
+
+    ip = client_ip(request)
+    if _registration_limited(db, ip, domain):
+        return _error("Too many sign-ups from here in a short time. Please try again in an hour, "
+                      "or contact support@safedata.3consult-ng.com.", status_code=429)
 
     # ── Domain format validation ──
     # Supports any valid TLD: .com, .co.uk, .org, .ng, .io, .tech, .edu, etc.
@@ -539,7 +566,6 @@ def handle_register(
     from app.domain.org.memberships import grant
     grant(db, user.id, org.id, "owner")
 
-    ip = request.client.host if request.client else "127.0.0.1"
     record_login_attempt(db, email, ip, success=True)
     log_audit(db, org.id, "user_registered", "user", user.id, user.id, {"email": email}, ip)
 
@@ -596,7 +622,7 @@ def confirm_domain_by_email(request: Request, token: str = "", db: Session = Dep
     row = verify_domain_token(db, token)
     if row is not None:
         log_audit(db, row.organization_id, "domain_verified", "entity_domain", row.id, None,
-                  {"domain": row.domain, "method": "email"}, request.client.host if request.client else None)
+                  {"domain": row.domain, "method": "email"}, client_ip(request))
     msg = (f"Thank you. {row.domain} is now verified for its organisation on SafeData." if row is not None
            else "This link is not valid any more. Ask your SafeData administrator to send a new one.")
     return HTMLResponse(f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Domain confirmation</title></head>"
@@ -609,7 +635,7 @@ def confirm_domain_by_email(request: Request, token: str = "", db: Session = Dep
 def handle_logout(request: Request, response: Response, db: Session = Depends(get_db)):
     session = get_session(request)
     if session and "user_id" in session:
-        ip = request.client.host if request.client else "127.0.0.1"
+        ip = client_ip(request)
         log_audit(db, session.get("org_id", 1), "user_logout", "user", session["user_id"], session["user_id"], {"name": session.get("user_name")}, ip)
         if session.get("_sid"):
             from app.core.sessions import revoke
@@ -678,6 +704,14 @@ def resend_verification(request: Request, db: Session = Depends(get_db)):
 
     user = db.query(User).filter(User.id == session["user_id"]).first()
     if user and not user.email_verified_at:
+        from app.core.clock import utcnow
+        recent = db.query(PasswordReset).filter(
+            PasswordReset.email == user.email,
+            PasswordReset.token_hash.like("ev\\_%", escape="\\"),
+            PasswordReset.created_at >= utcnow() - timedelta(hours=1),
+        ).count()
+        if recent >= VERIFICATION_EMAILS_PER_HOUR:
+            return RedirectResponse(url="/verify_email?resent=wait", status_code=303)
         raw_token = issue_email_verification_token(db, user.id)
         if raw_token:
             verify_link = f"{APP_URL}/verify_email?token={raw_token}"

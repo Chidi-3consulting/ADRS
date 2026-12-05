@@ -35,6 +35,13 @@
           We've sent a verification email to your registered address.
           Please check your inbox (and spam folder) and click the verification link.
         </p>
+        {% if request.query_params.get('resent') == 'wait' %}
+        <div class="alert alert-warning" role="status">
+          We have already sent several links in the last hour. Check your inbox and spam folder, or try again later.
+        </div>
+        {% elif request.query_params.get('resent') %}
+        <div class="alert alert-success" role="status">A new verification link is on its way.</div>
+        {% endif %}
         <div class="alert alert-info">
           <i class="bi bi-info-circle me-2"></i>
           You must verify your email before you can access the full application.
