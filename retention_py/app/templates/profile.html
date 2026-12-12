@@ -171,6 +171,32 @@
           {% endif %}
         </div>
       </div>
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" id="delete">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h6 fw-bold text-dark mb-0">Delete my account</h2>
+        </div>
+        <div class="card-body px-4 pb-4">
+          {% set derr = request.query_params.get('delete_error') %}
+          {% if derr == 'last_owner' %}
+          <div class="alert alert-danger small" role="alert">You are the last Owner of a group. Make someone else an
+            Owner first, or close the workspace.</div>
+          {% elif derr == 'password' %}
+          <div class="alert alert-danger small" role="alert">That password is not right.</div>
+          {% elif derr == 'email' %}
+          <div class="alert alert-danger small" role="alert">Type your email address exactly as shown.</div>
+          {% endif %}
+          <p class="small text-muted">Your name and email are removed and you lose access to every group. Records you
+            worked on stay with your organisation; the audit log shows "Deleted user". This cannot be undone.</p>
+          <form method="post" action="/profile/delete">
+            {{ csrf_field | safe }}
+            <label class="form-label small fw-semibold" for="del-email">Type {{ user.email }} to confirm</label>
+            <input id="del-email" name="confirm_email" class="form-control form-control-sm mb-2" autocomplete="off" required>
+            <label class="form-label small fw-semibold" for="del-pw">Password</label>
+            <input id="del-pw" type="password" name="password" class="form-control form-control-sm mb-3" autocomplete="current-password">
+            <button class="btn btn-outline-danger btn-sm">Delete my account</button>
+          </form>
+        </div>
+      </div>
     </div>
   </div>
 </div>

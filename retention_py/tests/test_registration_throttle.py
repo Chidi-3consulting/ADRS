@@ -22,7 +22,7 @@ def _register(client, n, domain=None, ip=None):
     client.cookies.clear()
     return client.post("/register", headers=headers, follow_redirects=False, data={
         "org_name": f"Firm {n}", "domain": domain, "user_name": "Ada Obi", "email": f"ada{n}@{domain}",
-        "password": PW, "password_confirm": PW, "country": "NG"})
+        "password": PW, "password_confirm": PW, "country": "NG", "accept_terms": "1"})
 
 
 def _orgs(db):
@@ -51,7 +51,7 @@ def test_failed_attempts_do_not_use_up_the_limit(client, db):
     for n in range(8):
         client.post("/register", data={"org_name": "X", "domain": "bad domain", "user_name": "X",
                                        "email": "x@x.test", "password": PW, "password_confirm": PW,
-                                       "country": "NG"})
+                                       "country": "NG", "accept_terms": "1"})
     assert _register(client, 1).status_code == 303
 
 
@@ -100,3 +100,21 @@ def test_trusted_proxies_name_the_visitor(monkeypatch, hops, forwarded, expected
 def test_a_bad_header_falls_back_to_the_peer(monkeypatch):
     monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
     assert client_ip(_request("10.0.0.5", "not-an-ip")) == "10.0.0.5"
+
+
+# ── platform staff can see what the server sees, to set TRUSTED_PROXY_HOPS ──
+
+def test_platform_staff_see_how_their_address_arrives(client, db, login_as, make_user, monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    staff = make_user("owner", email="ops@3consult-ng.com")
+    staff.platform_role, staff.twofa_enabled = "platform_owner", True
+    db.commit()
+    login_as(client, staff)
+    body = client.get("/platform/network-check", headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7"}).json()
+    assert body == {"peer": "testclient", "x_forwarded_for": "6.6.6.6, 203.0.113.7",
+                    "trusted_proxy_hops": 1, "client_ip": "203.0.113.7"}
+
+
+def test_customers_cannot_see_the_network_check(client, login_as, make_user):
+    login_as(client, make_user("owner"))
+    assert client.get("/platform/network-check", follow_redirects=False).status_code == 403

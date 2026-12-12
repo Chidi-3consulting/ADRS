@@ -1,0 +1,15 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>To keep SafeData safe and reliable for every customer, you and your users must not:</p>
+<ul>
+  <li>put data into SafeData that you have no lawful basis to process, or use it to break any law;</li>
+  <li>try to reach another customer's data, probe for weaknesses outside our
+    <a href="/security#disclosure">disclosure policy</a>, or get around access controls or limits;</li>
+  <li>overload the service, including with automated sign-ups or calls beyond the published API limits;</li>
+  <li>upload malware or files you are not entitled to share;</li>
+  <li>share sign-in details, or let people outside your organisation use your seats other than invited guests;</li>
+  <li>resell or rebrand the service without a written agreement with us.</li>
+</ul>
+<p>We may suspend access that breaks this policy, as described in the <a href="/legal/terms">Terms of Service</a>.
+Report abuse to <a href="mailto:{{ legal.SECURITY_EMAIL }}">{{ legal.SECURITY_EMAIL }}</a>.</p>
+{% endblock %}

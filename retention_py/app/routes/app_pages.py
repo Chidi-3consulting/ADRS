@@ -301,21 +301,7 @@ def clear_read_notifications(request: Request, db: Session = Depends(get_db), ct
     return RedirectResponse(url="/notifications", status_code=303)
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#   LEGAL  (team and invitations: app/routes/team.py)
-# ═══════════════════════════════════════════════════════════════════════════
-@router.get("/legal", response_class=HTMLResponse)
-def view_legal(request: Request, db: Session = Depends(get_db)):
-    session = get_session(request)
-    labels = get_country_regulation_labels(session.get("country", "OTHER") if session else "OTHER")
-
-    return templates.TemplateResponse(request=request, name="legal.html", context={
-        "page_title": "Legal & Terms of Service",
-        "wl_name": "SafeData",
-        "wl_footer": "3Consulting Limited",
-        "law_label": labels["law"]
-    })
-
+# Legal and other public pages: app/routes/site.py. Team and invitations: app/routes/team.py.
 
 # ═══════════════════════════════════════════════════════════════════════════
 #   SETTINGS

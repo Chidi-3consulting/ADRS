@@ -9,7 +9,7 @@ def test_auto_seeding_on_registration(client, db):
         "email": "aarav@delhi.in",
         "password": "DelhiTechPassword123!",
         "password_confirm": "DelhiTechPassword123!",
-        "country": "IN"
+        "country": "IN", "accept_terms": "1"
     })
 
     org = db.query(Organization).filter(Organization.primary_domain == "delhi.in").first()

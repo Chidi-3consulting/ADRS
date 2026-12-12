@@ -450,6 +450,81 @@ def cmd_sign_audit_log(_args) -> int:
         db.close()
 
 
+def _storage():
+    from app.core.storage import get_storage
+
+    return get_storage()
+
+
+def _same_database(a: str, b: str) -> bool:
+    from sqlalchemy.engine import make_url
+
+    def norm(u):
+        u = make_url(u)
+        return (u.get_backend_name(), u.host, u.port, (u.database or "").replace("\\", "/").lower())
+
+    return norm(a) == norm(b)
+
+
+def cmd_list_backups(_args) -> int:
+    from app.backups import PREFIX
+
+    for key, modified in _storage().list(PREFIX):
+        print(f"{modified:%Y-%m-%d %H:%M}  {key}")
+    return 0
+
+
+def cmd_restore_backup(args) -> int:
+    """Restore a backup into an empty database. Restoring over the live database is refused
+    unless --replace-live is given the words I-UNDERSTAND: the safe way is a new database,
+    checked, then DATABASE_URL pointed at it."""
+    from app.backups import RestoreError, load_backup, restore_into
+    from app.database import engine
+
+    live = engine.url.render_as_string(hide_password=False)
+    if _same_database(args.target_url, live) and args.replace_live != "I-UNDERSTAND":
+        log.error(
+            "That is the live database. Restore into a new database instead "
+            "(or pass --replace-live I-UNDERSTAND after taking the app offline)."
+        )
+        return 1
+    try:
+        data, kind = load_backup(_storage(), args.key)
+        restore_into(data, kind, args.target_url)
+    except RestoreError as exc:
+        log.error("%s", exc)
+        return 1
+    log.info("Restored %s into the target database.", args.key)
+    return 0
+
+
+def cmd_backup_drill(args) -> int:
+    """The monthly restore test: newest backup (or --key) into a scratch database, then counts."""
+    from app.backups import RestoreError, latest_backup, restore_drill
+    from app.database import SessionLocal
+
+    storage = _storage()
+    key = args.key or latest_backup(storage)
+    if not key:
+        log.error("No backups found.")
+        return 1
+    db = SessionLocal()
+    try:
+        report = restore_drill(db, storage, key, args.target_url)
+    except RestoreError as exc:
+        log.error("%s", exc)
+        return 1
+    finally:
+        db.close()
+    print(f"Backup: {report['key']}")
+    for table, n in report["tables"].items():
+        print(f"  {table:<16} live {n['live']:>8}   restored {n['restored']:>8}")
+    chains = "intact" if report["audit_chain_ok"] else f"BROKEN: {report['broken_organisations']}"
+    print(f"  audit chains    {chains}")
+    print("Restore drill passed." if report["ok"] else "Restore drill FAILED.")
+    return 0 if report["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     # Read the same .env as the web app before anything imports app.config,
     # or commands run on the server would silently use a local SQLite file.
@@ -462,6 +537,16 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate").set_defaults(fn=cmd_migrate)
     sub.add_parser("adopt-legacy-db").set_defaults(fn=cmd_adopt_legacy_db)
+    sub.add_parser("list-backups", help="list stored backups, oldest first").set_defaults(fn=cmd_list_backups)
+    rb = sub.add_parser("restore-backup", help="restore a backup into an empty database")
+    rb.add_argument("--key", required=True, help="backup key, from list-backups")
+    rb.add_argument("--target-url", required=True, help="database URL of an EMPTY database")
+    rb.add_argument("--replace-live", default="", help="I-UNDERSTAND to allow the live database as the target")
+    rb.set_defaults(fn=cmd_restore_backup)
+    bd = sub.add_parser("backup-drill", help="restore the newest backup into a scratch database and compare")
+    bd.add_argument("--key", default="", help="a particular backup (default: the newest)")
+    bd.add_argument("--target-url", required=True, help="database URL of an EMPTY scratch database")
+    bd.set_defaults(fn=cmd_backup_drill)
 
     ca = sub.add_parser("create-admin", help="create or repair an admin login")
     ca.add_argument("--email", required=True, help="admin email; its domain becomes the organisation domain")

@@ -17,6 +17,7 @@ LOCKED_READ_PATHS = (
     "/reports",
     "/records/export",
     "/audit/export",
+    "/organization/export",
     "/categories/export",
     "/ropa/export",
     "/attachments",

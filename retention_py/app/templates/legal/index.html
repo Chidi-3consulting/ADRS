@@ -1,0 +1,11 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>The documents that govern SafeData, run by {{ legal.COMPANY }}. Organisations accept the Terms of Service and the
+Data Processing Agreement when they start a trial.</p>
+<ul class="list-unstyled">
+  {% for slug, (title, _) in legal_docs.items() %}
+  <li class="mb-2"><a href="/legal/{{ slug }}" class="fw-semibold">{{ title }}</a></li>
+  {% endfor %}
+</ul>
+<p class="small text-muted mt-4 mb-0">See also: <a href="/security">Security</a> · <a href="/contact">Contact</a></p>
+{% endblock %}

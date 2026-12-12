@@ -216,7 +216,7 @@ PUBLIC_PATHS = (
     "/", "/login", "/register", "/logout", "/forgot_password", "/reset_password",
     "/signup", "/legal", "/healthz", "/health", "/verify_email", "/sso/",
     "/invite/accept", "/domains/verify", "/static/", "/api/", "/openapi.json",
-    "/api/docs", "/api/redoc", "/webhooks/", "/landing",
+    "/api/docs", "/api/redoc", "/webhooks/", "/landing", "/faq", "/contact", "/security", "/.well-known/",
 )
 
 
@@ -284,6 +284,12 @@ class SessionEnforcementMiddleware(BaseHTTPMiddleware):
         from app.core.twofa_policy import must_set_up
         if must_set_up(session) and not _path_is(path, "/profile", "/logout", "/verify_email", "/context/switch"):
             return RedirectResponse(url="/profile/2fa?required=1", status_code=303)
+
+        # ── A workspace an Owner has closed: only taking data out, withdrawing, leaving ──
+        if session.get("org_closing") and not _path_is(
+            path, "/organization/closing", "/organization/export", "/organization/delete/cancel", "/logout",
+            "/profile", "/context/switch"):
+            return RedirectResponse(url="/organization/closing", status_code=303)
 
         # ── Enforce subscription + trial expiry (Gap 11) ──
         if not session.get("is_platform_admin"):

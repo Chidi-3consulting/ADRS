@@ -92,6 +92,7 @@ def test_welcome_email_contains_app_url(client, monkeypatch):
             "password": "Xyq9$mNpL2!k",
             "password_confirm": "Xyq9$mNpL2!k",
             "country": "NG",
+            "accept_terms": "1",
         },
         follow_redirects=False,
     )

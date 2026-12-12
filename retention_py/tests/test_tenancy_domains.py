@@ -31,7 +31,7 @@ def _org2(db, slug="o2"):
 def _register(client, domain="acme-new.ng", email=None, org="Acme"):
     return client.post("/register", data={
         "org_name": org, "domain": domain, "user_name": "Ada Obi", "email": email or f"ada@{domain}",
-        "password": PW, "password_confirm": PW, "country": "NG"}, follow_redirects=False)
+        "password": PW, "password_confirm": PW, "country": "NG", "accept_terms": "1"}, follow_redirects=False)
 
 
 @pytest.mark.parametrize("raw,clean", [(" HTTPS://www.Acme.co.uk/ ", "acme.co.uk"), ("acme.ng", "acme.ng"),

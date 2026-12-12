@@ -1,0 +1,76 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>This agreement forms part of the <a href="/legal/terms">Terms of Service</a>. It applies when {{ legal.COMPANY }}
+("Processor") processes personal data in SafeData on behalf of the Customer ("Controller"). It is written to meet
+the Nigeria Data Protection Act 2023, Article 28 of the EU and UK GDPR, and similar laws.</p>
+
+<h2 class="h5 fw-bold mt-4">1. Subject and duration</h2>
+<ul>
+  <li><strong>Subject:</strong> hosting the Controller's register of personal data, its retention schedule, notices,
+    disposal decisions, evidence files and audit log.</li>
+  <li><strong>Data subjects:</strong> whoever the Controller records: typically its customers, employees, suppliers
+    and their contacts, and its own users of SafeData.</li>
+  <li><strong>Personal data:</strong> what the Controller chooses to enter or send by API: usually record references,
+    names, contact details and the dates that drive retention. The Controller decides whether any special category
+    data is entered.</li>
+  <li><strong>Duration:</strong> while the Controller uses SafeData, then until deletion under section 9.</li>
+</ul>
+
+<h2 class="h5 fw-bold mt-4">2. Instructions</h2>
+<p>The Processor processes personal data only on the Controller's documented instructions, which are these terms and
+the Controller's use of SafeData's features, unless the law requires otherwise; in that case it tells the Controller
+first unless the law forbids it. It tells the Controller if it believes an instruction breaks data protection law.</p>
+
+<h2 class="h5 fw-bold mt-4">3. Confidentiality</h2>
+<p>Everyone the Processor authorises to process the data is bound by confidentiality, and only staff who need access
+to support or run the service have it.</p>
+
+<h2 class="h5 fw-bold mt-4">4. Security</h2>
+<p>The Processor keeps appropriate technical and organisational measures, including:</p>
+<ul>
+  <li>encryption in transit (TLS with HSTS) and encrypted backups; passwords stored with bcrypt;</li>
+  <li>each customer's data separated by an automatic tenant filter that is tested on every change;</li>
+  <li>role-based access by group, company and department; two-factor sign-in required for administrators;
+    single sign-on with Microsoft Entra ID and Google;</li>
+  <li>an append-only audit log, hash-chained and signed with a key held outside the database, checked daily;</li>
+  <li>daily backups kept 30 days, with restore tests; hosting in the EU (Frankfurt);</li>
+  <li>dependency and secret scanning on every change; error reports with personal data removed.</li>
+</ul>
+
+<h2 class="h5 fw-bold mt-4">5. Subprocessors</h2>
+<p>The Controller authorises the subprocessors on the <a href="/legal/subprocessors">subprocessor list</a>. The
+Processor gives at least 30 days' notice of a new subprocessor by email and on that page; the Controller may object on
+reasonable data protection grounds, and if the parties cannot resolve it, may end the affected service with a refund
+of prepaid fees. Each subprocessor is bound by terms at least as protective as these, and the Processor stays
+responsible for it.</p>
+
+<h2 class="h5 fw-bold mt-4">6. Data subject requests</h2>
+<p>SafeData's features let the Controller find, export, correct and delete records. The Processor helps with requests
+it cannot handle through them, and passes on any request it receives directly without answering it.</p>
+
+<h2 class="h5 fw-bold mt-4">7. Personal data breaches</h2>
+<p>The Processor notifies the Controller without undue delay, and in any case within 48 hours of becoming aware of a
+personal data breach affecting the Controller's data, with what it knows and what it is doing, and keeps it informed,
+so the Controller can meet its own deadline to notify the regulator (72 hours under the NDPA and GDPR).</p>
+
+<h2 class="h5 fw-bold mt-4">8. Assistance and records</h2>
+<p>The Processor helps the Controller with data protection impact assessments and consultations with regulators where
+they concern SafeData, and keeps a record of its processing.</p>
+
+<h2 class="h5 fw-bold mt-4">9. Return and deletion</h2>
+<p>The Controller can export its data at any time. When the workspace is deleted, the Processor deletes the data within
+30 days and backups containing it expire within a further 30 days, unless the law requires keeping it.</p>
+
+<h2 class="h5 fw-bold mt-4">10. Audits</h2>
+<p>The Processor makes available the information needed to show compliance with this agreement, including security
+documentation and the results of independent tests. The Controller may audit, at its cost, on 30 days' notice, no more
+than once a year unless a regulator requires it or after a breach.</p>
+
+<h2 class="h5 fw-bold mt-4">11. International transfers</h2>
+<p>Data is hosted in the European Union. Transfers outside the country of the Controller or the EU use a lawful
+mechanism, such as an adequacy decision or the standard contractual clauses, which the parties incorporate by
+reference where needed.</p>
+
+<h2 class="h5 fw-bold mt-4">12. Order of precedence</h2>
+<p>If this agreement and the Terms of Service conflict about personal data, this agreement prevails.</p>
+{% endblock %}

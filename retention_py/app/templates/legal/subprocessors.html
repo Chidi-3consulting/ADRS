@@ -1,0 +1,21 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>Companies that process customer personal data for SafeData. We give 30 days' notice by email before adding one
+(see the <a href="/legal/dpa">Data Processing Agreement</a>, section 5).</p>
+<div class="table-responsive">
+<table class="table table-sm small align-middle">
+  <thead><tr><th>Subprocessor</th><th>What it does</th><th>Where</th></tr></thead>
+  <tbody>
+  {% for s in legal.SUBPROCESSORS %}
+    <tr>
+      <td class="fw-semibold">{{ s.name }}{% if not s.confirmed %} <span class="badge bg-light text-dark border">to be confirmed</span>{% endif %}</td>
+      <td>{{ s.purpose }}</td>
+      <td>{{ s.location }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small text-muted">Microsoft and Google are used only when a customer chooses to sign in with them; they act
+for the customer, not for SafeData.</p>
+{% endblock %}

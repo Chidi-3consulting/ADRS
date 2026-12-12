@@ -456,9 +456,12 @@ def handle_register(
     password: str = Form(...),
     password_confirm: str = Form(...),
     country: str = Form(...),
+    accept_terms: str = Form(""),
     db: Session = Depends(get_db)
 ):
     import re
+
+    from app.core.legal import LEGAL_VERSION
 
     # Normalise inputs
     org_name = org_name.strip()
@@ -490,6 +493,9 @@ def handle_register(
     if _registration_limited(db, ip, domain):
         return _error("Too many sign-ups from here in a short time. Please try again in an hour, "
                       "or contact support@safedata.3consult-ng.com.", status_code=429)
+
+    if accept_terms not in ("1", "on", "true"):
+        return _error("Please accept the Terms of Service and the Data Processing Agreement to continue.")
 
     # ── Domain format validation ──
     # Supports any valid TLD: .com, .co.uk, .org, .ng, .io, .tech, .edu, etc.
@@ -559,6 +565,8 @@ def handle_register(
         role="admin",
         is_active=True,
         email_verified_at=None,  # confirmed by the emailed link before anything else opens
+        terms_version=LEGAL_VERSION,
+        terms_accepted_at=datetime.utcnow(),
     )
     db.add(user)
     db.commit()

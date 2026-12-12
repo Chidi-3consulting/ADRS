@@ -48,6 +48,7 @@ _CLAIM_KEYS = frozenset(
         "trial_ends_at",
         "billing_mode",
         "billing_state",
+        "org_closing",
         "_sid",
     }
 )
@@ -112,6 +113,7 @@ def claims_for(db, user, org) -> dict:
         "trial_ends_at": org.trial_ends_at.isoformat() if org.trial_ends_at else None,
         "billing_mode": org.billing_mode or "standard",
         "billing_state": billing_state(org, utcnow()),
+        "org_closing": org.deletion_requested_at is not None,
     }
 
 

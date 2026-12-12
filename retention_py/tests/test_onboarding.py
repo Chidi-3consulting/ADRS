@@ -164,7 +164,7 @@ def test_global_registration_and_end_to_end_journey(client, db, country_code, ex
         "email": email,
         "password": password,
         "password_confirm": password,
-        "country": country_code
+        "country": country_code, "accept_terms": "1"
     }, follow_redirects=False)
     confirm_email(db, email)
     assert res_reg.status_code == 303

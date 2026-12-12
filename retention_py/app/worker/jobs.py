@@ -92,6 +92,12 @@ def _audit_chain(db: Session) -> dict:
     return {"verified": verified}
 
 
+def _purge_closed(db: Session) -> dict:
+    from app.domain.org.offboarding import purge_closed_organizations
+
+    return purge_closed_organizations(db)
+
+
 JOBS: list[Job] = [
     Job("retention", 600, _retention),
     Job("housekeeping", 3600, _housekeeping),
@@ -100,4 +106,5 @@ JOBS: list[Job] = [
     Job("intake", 300, _intake),
     Job("consent_retry", 900, _consent_retry),
     Job("audit_chain", 21600, _audit_chain),
+    Job("purge_closed_organizations", 86400, _purge_closed),
 ]
