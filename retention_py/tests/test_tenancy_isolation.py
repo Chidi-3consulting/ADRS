@@ -38,8 +38,7 @@ def test_every_table_with_organization_id_is_filtered_or_deliberately_not():
 
 def test_entity_scoped_models_are_the_governed_tables():
     assert sorted(m.__tablename__ for m in ENTITY_SCOPED_MODELS) == [
-        "breach_incidents", "consent_receipts", "data_categories", "data_records", "dpia_assessments",
-        "ropa_entries"]
+        "consent_receipts", "data_categories", "data_records", "ropa_entries"]
 
 
 def test_tenant_filter_hides_other_groups_rows(db):

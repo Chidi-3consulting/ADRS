@@ -26,11 +26,9 @@ TENANT_MODELS = sorted(
 )
 
 ENTITY_SCOPED_MODELS = [
-    _models.BreachIncident,
     _models.ConsentReceipt,
     _models.DataCategory,
     _models.DataRecord,
-    _models.DpiaAssessment,
     _models.RopaEntry,
 ]
 

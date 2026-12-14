@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.clock import business_today
 from app.domain.org.structure import create_default_entity, default_entity
 from app.models import (
-    BreachIncident, ConsentReceipt, DataCategory, DataRecord, DpiaAssessment, Entity, EntityDomain,
+    ConsentReceipt, DataCategory, DataRecord, Entity, EntityDomain,
     Membership, Organization, RopaEntry, Unit,
 )
 
@@ -118,9 +118,6 @@ def test_other_governed_rows_get_an_entity(db, entity_id):
     db.add(rec)
     db.commit()
     rows = [RopaEntry(organization_id=1, activity_name="Payroll"),
-            DpiaAssessment(organization_id=1, title="CCTV", category_id=cat.id),
-            BreachIncident(organization_id=1, reference="B-1", title="Lost laptop", discovered_at=utcnow(),
-                           notify_deadline=utcnow()),
             ConsentReceipt(organization_id=1, record_id=rec.id, data_subject_ref="S-1", purpose="marketing",
                            given_at=utcnow(), receipt_hash="0" * 64)]
     db.add_all(rows)

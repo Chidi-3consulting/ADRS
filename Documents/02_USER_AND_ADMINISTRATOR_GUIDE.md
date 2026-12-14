@@ -19,8 +19,6 @@ SafeData strictly enforces Role-Based Access Control (RBAC). Every user belongs 
 | **Manage Category Retention Rules** | ✅ | ✅ | ❌ | ✅ |
 | **Place & Lift Legal Holds** | ✅ | ✅ | ❌ | ✅ |
 | **Approve Dual-Approval Disposals** | ✅ | ✅ | ❌ | ✅ |
-| **Manage Breach Incidents** | ✅ | ✅ | ❌ | ✅ |
-| **Manage DPIA Assessments** | ✅ | ✅ | ❌ | ✅ |
 | **Manage RoPA Register** | ✅ | ✅ | ❌ | ✅ |
 | **Create & Edit Data Records** | ✅ | ✅ | ✅ (Own dept) | ✅ |
 | **Trigger Category Recalculations** | ✅ | ✅ | ❌ | ✅ |
