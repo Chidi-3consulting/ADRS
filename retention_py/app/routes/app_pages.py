@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.core.sessions import active_for as active_sessions
 from app.auth import get_session, hash_password, verify_password, set_session, encrypt_totp_secret, decrypt_totp_secret
+from app.core import pricing
 from app.helpers import get_country_regulation_labels, get_framework_badge, log_audit
 from app.core.notices import NOTICE_STAGE_CHOICES, format_stages, parse_stages
 from app.engine import notice_stages_for
@@ -1179,4 +1180,5 @@ def view_billing(request: Request, db: Session = Depends(get_db), ctx: Ctx = Dep
         "page_title": "Billing & Subscription",
         "active_nav": "billing",
         "org": org,
+        "quotes": pricing.quotes(org.country if org else None),
     }))

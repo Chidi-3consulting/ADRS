@@ -115,58 +115,66 @@
     <div class="container sd-container">
       <div class="sd-section-intro">
         <h2 id="pricing-title">Pricing</h2>
-        <p>One plan with everything above. Try it for 14 days without a card.</p>
+        <p>Every plan has every feature; they differ by size. Prices follow your country's income level, so
+          organisations pay a fair share wherever they are. Try any plan for 14 days without a card.</p>
       </div>
-      <div class="sd-pricing-controls" aria-label="Choose billing period and currency">
+      <div class="sd-pricing-controls">
         <div class="sd-period-switch" role="group" aria-label="Billing period">
-          <button type="button" id="btn-monthly" aria-pressed="false">Monthly</button>
-          <button type="button" id="btn-yearly" aria-pressed="true">Yearly <span>Save 17%</span></button>
+          <button type="button" id="btn-monthly" aria-pressed="true" class="is-selected">Monthly</button>
+          <button type="button" id="btn-yearly" aria-pressed="false">Yearly <span>2 months free</span></button>
         </div>
-        <label class="sd-currency-control" for="currency-select">
-          <span>Show approximate price in</span>
-          <select id="currency-select" class="form-select form-select-sm">
-            <option value="USD" data-symbol="$" data-rate="1.0" {% if pricing.currency_code == 'USD' %}selected{% endif %}>USD ($)</option>
-            <option value="NGN" data-symbol="₦" data-rate="1500.0" {% if pricing.currency_code == 'NGN' %}selected{% endif %}>NGN (₦)</option>
-            <option value="ZAR" data-symbol="R" data-rate="18.5" {% if pricing.currency_code == 'ZAR' %}selected{% endif %}>ZAR (R)</option>
-            <option value="GBP" data-symbol="£" data-rate="0.78" {% if pricing.currency_code == 'GBP' %}selected{% endif %}>GBP (£)</option>
-            <option value="EUR" data-symbol="€" data-rate="0.92" {% if pricing.currency_code == 'EUR' %}selected{% endif %}>EUR (€)</option>
-            <option value="KES" data-symbol="KSh " data-rate="130.0" {% if pricing.currency_code == 'KES' %}selected{% endif %}>KES (KSh)</option>
-            <option value="GHS" data-symbol="GH₵ " data-rate="14.5" {% if pricing.currency_code == 'GHS' %}selected{% endif %}>GHS (GH₵)</option>
-            <option value="CAD" data-symbol="CA$ " data-rate="1.36" {% if pricing.currency_code == 'CAD' %}selected{% endif %}>CAD (CA$)</option>
-            <option value="AUD" data-symbol="A$ " data-rate="1.52" {% if pricing.currency_code == 'AUD' %}selected{% endif %}>AUD (A$)</option>
-            <option value="INR" data-symbol="₹" data-rate="83.5" {% if pricing.currency_code == 'INR' %}selected{% endif %}>INR (₹)</option>
-            <option value="AED" data-symbol="AED " data-rate="3.67" {% if pricing.currency_code == 'AED' %}selected{% endif %}>AED</option>
-            <option value="SGD" data-symbol="S$ " data-rate="1.35" {% if pricing.currency_code == 'SGD' %}selected{% endif %}>SGD (S$)</option>
-            <option value="BRL" data-symbol="R$ " data-rate="5.4" {% if pricing.currency_code == 'BRL' %}selected{% endif %}>BRL (R$)</option>
-            <option value="EGP" data-symbol="E£ " data-rate="48.0" {% if pricing.currency_code == 'EGP' %}selected{% endif %}>EGP (E£)</option>
+        <form method="get" action="/#pricing" class="sd-currency-control">
+          <label for="country-select">Prices for</label>
+          <select id="country-select" name="country" class="form-select form-select-sm">
+            {% for code, name in countries %}
+              <option value="{{ code }}" {% if code == country_code %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
           </select>
-        </label>
+          <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Show</button></noscript>
+        </form>
       </div>
-      <article class="sd-plan-card">
-        <div class="sd-plan-summary">
-          <h3>SafeData platform</h3>
-          <p class="sd-plan-description">Retention workflow, integrations, reviews, and audit history for your organisation.</p>
-          <div class="sd-plan-price"><span id="price-value">$399</span><span id="price-interval"> / year</span></div>
-          <div id="local-price-container" class="sd-local-price-container">
-            <span id="local-price-badge" class="sd-local-price"><span id="local-price-value">Approx. {{ pricing.yearly.display_local }} / year</span></span>
+      <div class="sd-plans">
+        {% for q in quotes %}
+        <article class="sd-plan{% if q.plan.key == 'growth' %} is-featured{% endif %}">
+          <h3>{{ q.plan.name }}</h3>
+          <p class="sd-plan-description">{{ q.plan.summary }}</p>
+          <div class="sd-plan-price">
+            {% if q.plan.price_from %}<span class="sd-from">from </span>{% endif %}<span class="sd-price" data-monthly="${{ '{:,}'.format(q.monthly_usd) }}" data-yearly="${{ '{:,}'.format(q.yearly_usd) }}">${{ '{:,}'.format(q.monthly_usd) }}</span><span class="sd-interval" data-monthly=" / month" data-yearly=" / year"> / month</span>
           </div>
-          <a href="/register" class="btn btn-lg sd-button-primary sd-plan-cta">Start your 14-day free trial</a>
-          <p class="sd-plan-note">No credit card required. Cancel anytime.</p>
-        </div>
-        <div class="sd-plan-includes">
-          <h4>Included capabilities</h4>
-          <ul>
-            <li>REST API for record references and lifecycle events</li>
-            <li>Configurable categories and retention mappings</li>
-            <li>Webhook dispatch for connected workflows</li>
-            <li>Step-up re-authentication for Safe Delete</li>
-            <li>Bulk review and eligible-record management</li>
-            <li>SHA-256 chained audit history</li>
-            <li>Multi-regulation category templates</li>
-            <li>DPO alerts and disposal records</li>
+          {% if not q.is_usd %}
+          <span class="sd-local-price" data-monthly="About {{ q.monthly_display }} / month" data-yearly="About {{ q.yearly_display }} / year">About {{ q.monthly_display }} / month</span>
+          {% endif %}
+          <ul class="sd-plan-limits">
+            {% if q.plan.custom %}
+              <li>Companies, users and records agreed with you</li>
+              <li>Help moving your existing retention schedule in</li>
+            {% else %}
+              <li>{{ q.plan.companies }} compan{{ 'y' if q.plan.companies == 1 else 'ies' }}</li>
+              <li>{{ q.plan.users }} users</li>
+              <li>{{ '{:,}'.format(q.plan.records) }} records</li>
+            {% endif %}
           </ul>
-        </div>
-      </article>
+          {% if q.plan.custom %}
+            <a href="/contact" class="btn sd-button-secondary sd-plan-cta">Talk to us</a>
+          {% else %}
+            <a href="/register" class="btn sd-button-primary sd-plan-cta">Start your free trial</a>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      <p class="sd-plan-note">{% if band != 'A' %}You are seeing the price for {{ country_name }}, {{ band_share }}% of the full price. {% endif %}Prices are in US dollars, before tax{% if quotes and not quotes[0].is_usd %}; the local figure is a guide{% endif %}. No card for the trial; cancel any time.</p>
+      <div class="sd-plan-includes">
+        <h4>Every plan includes</h4>
+        <ul>
+          <li>Retention clocks from collection, consent withdrawal or account closure</li>
+          <li>Notices before each deletion date, at the stages you choose</li>
+          <li>Category templates for the law of each country</li>
+          <li>Approval before disposal, with step-up sign-in</li>
+          <li>Signed, tamper-evident audit history</li>
+          <li>REST API, connected systems and disposal webhooks</li>
+          <li>Single sign-on with Microsoft and Google</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -183,48 +191,22 @@
 </main>
 <script nonce="{{ csp_nonce }}">
 document.addEventListener('DOMContentLoaded', function () {
-  const monthlyButton = document.getElementById('btn-monthly');
-  const yearlyButton = document.getElementById('btn-yearly');
-  const priceDisplay = document.getElementById('price-value');
-  const intervalDisplay = document.getElementById('price-interval');
-  const localBadge = document.getElementById('local-price-badge');
-  const localValue = document.getElementById('local-price-value');
-  const currencySelect = document.getElementById('currency-select');
-
-  if (!monthlyButton || !yearlyButton || !priceDisplay || !intervalDisplay || !localBadge || !localValue || !currencySelect) {
-    return;
+  const monthly = document.getElementById('btn-monthly');
+  const yearly = document.getElementById('btn-yearly');
+  const country = document.getElementById('country-select');
+  if (country) country.addEventListener('change', function () { country.form.submit(); });
+  if (!monthly || !yearly) return;
+  function show(period) {
+    document.querySelectorAll('#pricing [data-monthly]').forEach(function (el) {
+      el.textContent = el.getAttribute('data-' + period);
+    });
+    monthly.setAttribute('aria-pressed', String(period === 'monthly'));
+    yearly.setAttribute('aria-pressed', String(period === 'yearly'));
+    monthly.classList.toggle('is-selected', period === 'monthly');
+    yearly.classList.toggle('is-selected', period === 'yearly');
   }
-
-  let yearly = true;
-
-  function updatePricing() {
-    const option = currencySelect.options[currencySelect.selectedIndex];
-    const symbol = option.getAttribute('data-symbol') || '$';
-    const rate = Number.parseFloat(option.getAttribute('data-rate') || '1');
-    const amount = yearly ? 399 : 40;
-    const period = yearly ? 'year' : 'month';
-    const localAmount = Math.round(amount * rate).toLocaleString();
-
-    priceDisplay.textContent = `$${amount}`;
-    intervalDisplay.textContent = ` / ${period}`;
-    yearlyButton.setAttribute('aria-pressed', String(yearly));
-    monthlyButton.setAttribute('aria-pressed', String(!yearly));
-    yearlyButton.classList.toggle('is-selected', yearly);
-    monthlyButton.classList.toggle('is-selected', !yearly);
-    localBadge.hidden = currencySelect.value === 'USD';
-    localValue.textContent = `Approx. ${symbol}${localAmount} / ${period}`;
-  }
-
-  monthlyButton.addEventListener('click', function () {
-    yearly = false;
-    updatePricing();
-  });
-  yearlyButton.addEventListener('click', function () {
-    yearly = true;
-    updatePricing();
-  });
-  currencySelect.addEventListener('change', updatePricing);
-  updatePricing();
+  monthly.addEventListener('click', function () { show('monthly'); });
+  yearly.addEventListener('click', function () { show('yearly'); });
 });
 </script>
 {% endblock %}

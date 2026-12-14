@@ -105,6 +105,7 @@
 :root[data-theme="dark"] .sd-period-switch button{color:#a9b6c8}
 :root[data-theme="dark"] .sd-period-switch button.is-selected{background:#ff914d;color:#111827}
 :root[data-theme="dark"] .sd-plan-card{background:#101c33;box-shadow:0 18px 55px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .sd-plan{background:#101c33;border-color:#22334f}
 :root[data-theme="dark"] .sd-plan-summary{background:#0f1a30}
 :root[data-theme="dark"] .sd-local-price{background:rgba(255,145,77,.14);color:#ffb06e}
 :root[data-theme="dark"] .safedata-home h2,

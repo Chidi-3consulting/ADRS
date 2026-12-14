@@ -30,7 +30,7 @@ from app.auth import (
 from app.helpers import (
     SafeData_SUPPORTED_COUNTRIES, detect_visitor_currency, get_country_regulation_labels,
     provision_org_categories, get_framework_badge, totp_verify, consume_recovery_code,
-    send_system_email, log_audit, email_password_reset, _escape_html, get_visitor_country, get_localized_pricing, CURRENCY_DATA,
+    send_system_email, log_audit, email_password_reset, _escape_html, get_visitor_country,
     is_free_tier_domain,
 )
 
@@ -48,21 +48,23 @@ def view_landing(request: Request, db: Session = Depends(get_db)):
     if session and "user_id" in session:
         return RedirectResponse(url="/dashboard", status_code=303)
 
+    from app.core import pricing
+
     country = get_visitor_country(request)
-    pricing = get_localized_pricing(country)
-    geo = detect_visitor_currency(country)
+    if country not in SafeData_SUPPORTED_COUNTRIES:
+        country = "US"
+    band = pricing.band_for(country)
 
     return templates.TemplateResponse(request=request, name="landing.html", context={
         "page_title": "SafeData | Data retention and consent withdrawal",
         "wl_name": "SafeData",
         "wl_footer": "3Consulting Limited",
         "country_code": country,
-        "pricing": pricing,
-        "currencies": CURRENCY_DATA,
-        "geo_currency": geo["code"],
-        "geo_symbol": geo["symbol"],
-        "geo_rate_yearly": "{:,.2f}".format(399 * geo["rate"]),
-        "geo_rate_monthly": "{:,.2f}".format(40 * geo["rate"]),
+        "country_name": SafeData_SUPPORTED_COUNTRIES[country],
+        "countries": sorted(SafeData_SUPPORTED_COUNTRIES.items(), key=lambda kv: kv[1]),
+        "quotes": pricing.quotes(country),
+        "band": band,
+        "band_share": int(pricing.BAND_SHARE[band] * 100),
     })
 
 
