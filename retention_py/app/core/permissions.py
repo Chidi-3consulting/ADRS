@@ -25,10 +25,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "records.view": _ALL,
     "records.create": _GOV | {"data_owner", "contributor"},
     "records.import": _GOV | {"data_owner", "contributor"},
-    # Editing records and asking for disposal stay with governance roles, as before the
-    # scoped roles existed; widening them to data owners is a product decision.
-    "records.edit": _GOV,
-    "records.dispose.request": _GOV,
+    # Data owners edit the record references in the categories they own and ask for their
+    # disposal; a governance role approves (records.dispose.approve). Decision 2026-12-14.
+    "records.edit": _GOV | {"data_owner"},
+    "records.dispose.request": _GOV | {"data_owner"},
     "records.dispose.approve": _GOV,
     "records.legal_hold": _GOV,
     "records.reassign": _GOV,

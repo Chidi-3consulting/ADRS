@@ -20,7 +20,9 @@ SafeData strictly enforces Role-Based Access Control (RBAC). Every user belongs 
 | **Place & Lift Legal Holds** | ✅ | ✅ | ❌ | ✅ |
 | **Approve Dual-Approval Disposals** | ✅ | ✅ | ❌ | ✅ |
 | **Manage RoPA Register** | ✅ | ✅ | ❌ | ✅ |
-| **Create & Edit Data Records** | ✅ | ✅ | ✅ (Own dept) | ✅ |
+| **Create & Edit Data Records** | ✅ | ✅ | ✅ (Own categories) | ✅ |
+| **Request Disposal of a Record** | ✅ | ✅ | ✅ (Own categories; needs approval) | ✅ |
+| **Approve or Execute Disposal** | ✅ | ✅ | ❌ | ✅ |
 | **Trigger Category Recalculations** | ✅ | ✅ | ❌ | ✅ |
 | **View Audit Trail & Export Reports** | ✅ | ✅ | ❌ | ✅ |
 | **Manage All Organisations (Platform)** | ❌ | ❌ | ❌ | ✅ |
@@ -93,8 +95,8 @@ Every user can turn on two-factor sign-in.
 3. Enter the 6-digit code to confirm.
 4. **8 recovery codes** are shown once. Store them safely; each works once if you lose your phone.
 5. **Owners and Administrators must use 2FA**, at any scope. Until they set it up, every page sends them to
-   `/profile/2fa`, and they cannot turn it off. Signing in with Microsoft or Google leaves the second factor
-   to that provider. A deployment can switch the rule off with `SAFEDATA_REQUIRE_ADMIN_2FA=0`.
+   `/profile/2fa`, and they cannot turn it off. This also applies when they sign in with Microsoft or Google:
+   SafeData asks for its own code after the provider's sign-in. A deployment can switch the rule off with `SAFEDATA_REQUIRE_ADMIN_2FA=0`.
 6. Turning 2FA off needs a current code from the app, or a recovery code.
 
 ---

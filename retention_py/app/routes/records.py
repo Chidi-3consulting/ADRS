@@ -55,6 +55,12 @@ def _validate_file_magic(content: bytes, extension: str) -> bool:
         return True  # txt/csv have no reliable magic bytes
     return any(content[:len(sig)] == sig for sig in signatures)
 
+def _own_category_only(ctx: Ctx, record: DataRecord, user_id: int) -> None:
+    """A Data Owner acts only on records in the categories they own."""
+    if ctx.only_own_records() and record.category.owner_id != user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+
 def _local_path(url: Optional[str], default: str = "/records") -> str:
     """Only same-site paths may be used as a redirect target (no open redirect)."""
     u = (url or "").strip()
@@ -395,6 +401,7 @@ def edit_record_form(id: int, request: Request, db: Session = Depends(get_db), c
 
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
+    _own_category_only(ctx, record, session["user_id"])
 
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
 
@@ -435,6 +442,7 @@ def handle_edit_record(
 
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
+    _own_category_only(ctx, record, session["user_id"])
 
     if notes:
         from app.helpers import detect_pii_in_text
@@ -527,7 +535,7 @@ def handle_approve_disposal(
     decision: str = Form(...),
     reason: Optional[str] = Form(""),
     db: Session = Depends(get_db),
-    ctx: Ctx = Depends(require("records.dispose.request")),
+    ctx: Ctx = Depends(require("records.dispose.approve")),
 ):
     session = get_session(request)
     if not session or "user_id" not in session:
@@ -603,10 +611,14 @@ def handle_request_disposal(
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
 
+    _own_category_only(ctx, record, user_id)
     if record.legal_hold:
         raise HTTPException(status_code=400, detail="Record is on legal hold.")
 
-    if needs_dual_approval(db, record):
+    # Someone who cannot approve disposals (a Data Owner) only asks; an approver disposes,
+    # or opens the four-eyes request when the category needs a second approver.
+    may_approve = ctx.can("records.dispose.approve", entity_id=record.category.entity_id)
+    if not may_approve or needs_dual_approval(db, record):
         record.status = "disposal_requested"
         record.disposal_requested_at = datetime.utcnow()
         record.disposal_requested_by = user_id
@@ -628,7 +640,7 @@ def handle_bulk_dispose(
     auth_credential: Optional[str] = Form(None),
     return_url: Optional[str] = Form("/records"),
     db: Session = Depends(get_db),
-    ctx: Ctx = Depends(require("records.dispose.request")),
+    ctx: Ctx = Depends(require("records.dispose.approve")),
 ):
     return_url = _local_path(return_url)
     """Bulk safe disposal for multiple records that have exceeded retention period."""

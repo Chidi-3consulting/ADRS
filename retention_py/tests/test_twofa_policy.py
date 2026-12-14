@@ -86,11 +86,16 @@ def test_other_roles_are_not_forced(client, enforced, login_as, make_user, role)
     assert client.get("/dashboard", follow_redirects=False).status_code == 200
 
 
-def test_sso_sign_in_leaves_the_second_factor_to_the_provider(client, db, enforced, make_user):
+@pytest.mark.parametrize("method", ["sso:microsoft", "sso:google"])
+def test_sso_sign_in_still_needs_safedata_two_factor(client, db, enforced, make_user, method):
+    """Decision 2026-12-14: an Owner or Administrator signing in through Microsoft or Google
+    also sets up SafeData's own two-factor sign-in."""
     owner = make_user("owner")
     client.cookies.set(sessions.AUTH_COOKIE, sessions.create_for_test(
-        db, owner, db.get(Organization, 1), extra={"auth_method": "sso:microsoft"}))
-    assert client.get("/dashboard", follow_redirects=False).status_code == 200
+        db, owner, db.get(Organization, 1), extra={"auth_method": method}))
+    r = client.get("/dashboard", follow_redirects=False)
+    assert r.status_code in (302, 303, 307)
+    assert r.headers["location"].startswith("/profile/2fa")
 
 
 def test_the_rule_can_be_switched_off_for_a_deployment(client, monkeypatch, login_as, make_user):
