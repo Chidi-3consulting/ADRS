@@ -15,7 +15,7 @@ for testing.
 **Tech Stack:** Python 3.10+, FastAPI, SQLAlchemy 2.0, Jinja2, Bootstrap 5.3 + Bootstrap Icons
 (CDN), vanilla JS. Test framework: Pytest.
 
-**Source of truth:** `SafeData_v2_MASTER_PACKAGE/01_BUILD_PACKAGE/.github/copilot-instructions.md`
+**Source of truth:** `docs/archive/SafeData_v2_MASTER_PACKAGE/01_BUILD_PACKAGE/.github/copilot-instructions.md`
 and `prompts/01-project-setup.md` + `prompts/02-auth-system.md`.
 
 **Conventions for this milestone:**
