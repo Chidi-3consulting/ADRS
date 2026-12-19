@@ -145,12 +145,20 @@ from app.core import monitoring as _monitoring  # noqa: E402
 
 _monitoring.init("web")  # error reports, only when SENTRY_DSN is set
 
+def api_doc_urls(production: bool) -> dict:
+    """The interactive API docs and the machine-readable API description are for development.
+    In production all three are off, so the full list of routes and parameters is not handed to
+    anyone who asks."""
+    if production:
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/api/docs", "redoc_url": "/api/redoc", "openapi_url": "/openapi.json"}
+
+
 # Gap 14: Only enable debug in local dev mode — never in production or staging
 app = FastAPI(
     title="SafeData — Data Retention & Governance Platform",
     version="3.0.0",
-    docs_url="/api/docs" if not IS_PRODUCTION else None,
-    redoc_url="/api/redoc" if not IS_PRODUCTION else None,
+    **api_doc_urls(IS_PRODUCTION),
     debug=(APP_ENV == "local"),
 )
 
@@ -351,4 +359,4 @@ async def redirect_exception_handler(request: Request, exc):
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8200, reload=True)
+    uvicorn.run("main:app", host="127.0.0.1", port=8200, reload=True)  # local development only

@@ -109,6 +109,25 @@ def _parse(db: Session, ctx: Ctx, role: str, scope: str, access_until: str):
     return scope_type, scope_id, expires_at
 
 
+# Invitation limits: a stolen admin session or a careless script cannot use SafeData to send
+# invitation mail without end, or flood one person's inbox.
+INVITES_PER_GROUP_PER_HOUR = int(os.environ.get("INVITES_PER_GROUP_PER_HOUR", "30"))
+INVITES_PER_ADDRESS_PER_DAY = 3
+
+
+def _invites_limited(db: Session, org_id: int, email: str) -> bool:
+    now = utcnow()
+    by_group = db.query(OrganizationInvitation).filter(
+        OrganizationInvitation.organization_id == org_id,
+        OrganizationInvitation.created_at >= now - timedelta(hours=1),
+    ).execution_options(skip_tenant_filter=True).count()
+    by_address = db.query(OrganizationInvitation).filter(
+        OrganizationInvitation.email == email,
+        OrganizationInvitation.created_at >= now - timedelta(days=1),
+    ).execution_options(skip_tenant_filter=True).count()
+    return by_group >= INVITES_PER_GROUP_PER_HOUR or by_address >= INVITES_PER_ADDRESS_PER_DAY
+
+
 @router.post("/users/invite")
 def invite_user(request: Request, email: str = Form(...), name: str = Form(...), role: str = Form("viewer"),
                 scope: str = Form("group"), access_until: str = Form(""), db: Session = Depends(get_db),
@@ -126,6 +145,8 @@ def invite_user(request: Request, email: str = Form(...), name: str = Form(...),
         from app.core.sessions import live_roles
         if live_roles(db, existing.id, ctx.org_id):
             return RedirectResponse(url="/users?error=already_member", status_code=303)
+    if _invites_limited(db, ctx.org_id, email):
+        return RedirectResponse(url="/users?error=too_many_invites", status_code=303)
     invitation, raw = inv.create(db, org_id=ctx.org_id, email=email, name=name, role=role, scope_type=scope_type,
                                  scope_id=scope_id, access_expires_at=expires_at, by=ctx.user_id)
     # Built from the configured address, never from the Host header the caller sent.
