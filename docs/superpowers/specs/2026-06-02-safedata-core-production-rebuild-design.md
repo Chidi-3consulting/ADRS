@@ -47,7 +47,7 @@ compliance-critical logic.
 
 ## 5. Source of Truth
 
-1. `SafeData_v2_MASTER_PACKAGE/01_BUILD_PACKAGE/.github/copilot-instructions.md` — master rules,
+1. `docs/archive/SafeData_v2_MASTER_PACKAGE/01_BUILD_PACKAGE/.github/copilot-instructions.md` — master rules,
    14 locked Core decisions (B1–B8, D4, N1/N2, S8, C1), 8 Enterprise decisions (E1–E8),
    tech constraints, file structure.
 2. `.../prompts/01–17` — module specs (Core 01–12, Enterprise 13–17).

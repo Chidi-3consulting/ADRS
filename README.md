@@ -55,7 +55,6 @@ SafeData is a complete, full-featured standalone SaaS platform. All capabilities
 * **Retention run & simulation:** admins can simulate a retention run or a consent withdrawal (nothing is changed) and then run it for real; the collection queue is the set of records whose retention period has been reached.
 * **Comprehensive Regulatory Registers:**
   * **Article 30 RoPA:** Record of Processing Activities register with third-party processor mappings (`RopaProcessor`).
-  * **Consent Receipts:** Digital consent certificates with cryptographic SHA-256 receipt hashes.
 * **Interactive 8-Chapter Solution Manual:** Built-in operational handbook rendered at `/help`.
 * **Two-Pass Validated Bulk Import:** Dry-run CSV validation before committing records to the register.
 
@@ -64,13 +63,13 @@ SafeData is a complete, full-featured standalone SaaS platform. All capabilities
 ## Advanced Architecture & Security Controls
 
 * **Tamper-Evident Hash-Chained Audit Trail:** Every sensitive operation logs canonical record attributes chained to the previous entry's SHA-256 hash (`prev_hash` + `row_hash`), verifiable via the `/audit/verify` integrity tool.
-* **Native 2FA (TOTP):** RFC 6238 two-factor authentication via `pyotp` with QR code setup and hashed emergency recovery codes.
+* **Native 2FA (TOTP):** RFC 6238 two-factor authentication (built in, no third-party library) with QR code setup and hashed emergency recovery codes.
 * **Zero-Knowledge Architecture:** Client-side hashing / reference hashing and automated PII detection safeguards scanning notes to prevent unintended data exposure.
 * **Step-Up Re-Authentication:** Re-verifies credentials before executing critical actions (record disposal, legal holds, administrative changes).
 * **Emergency Disposal Freeze & Dry-Run Engine:** Suspend automated and manual disposal operations instantly across an organisation or simulate retention runs via dry-run mode.
-* **Multi-Tenant SaaS Onboarding:** Verified primary domain validation, team invitations via secure token links, 14-day free trial, and geographic currency detection with Paystack payment gateway integration.
-* **Platform Super-Admin Portal (`/platform`):** Cross-tenant governance, system metrics, and enterprise licence key provisioning.
-* **Native Async Lifespan Tasks:** Background engine execution via native `asyncio.create_task()` in FastAPI lifespan without external daemon dependencies.
+* **Multi-Tenant SaaS Onboarding:** Verified primary domain validation, team invitations via secure token links, 14-day free trial, and prices shown in the visitor's local currency. Online payment is not built yet.
+* **Platform Super-Admin Portal (`/platform`):** Cross-tenant governance: organisation status and system metrics.
+* **Background Worker:** Retention runs, notices, backups and disposal dispatch run in a separate worker process (`python -m app.worker`).
 * **Defense-in-Depth:** Dynamic nonce-based CSP, CSRF protection, session fixation mitigation, and brute-force login throttling with password history tracking.
 
 ---
@@ -79,8 +78,8 @@ SafeData is a complete, full-featured standalone SaaS platform. All capabilities
 
 ```
 retention_py/
-├── main.py                FastAPI ASGI application entry point + background task runners
-├── requirements.txt       Python dependencies (FastAPI, SQLAlchemy, Uvicorn, pyotp, passlib, etc.)
+├── main.py                FastAPI ASGI application entry point
+├── requirements.txt       Python dependencies (FastAPI, SQLAlchemy, Uvicorn, bcrypt, Alembic, etc.)
 ├── alembic/               Database schema migration scripts
 ├── alembic.ini            Alembic configuration
 ├── dev-start.ps1          Windows PowerShell local startup script
@@ -93,7 +92,8 @@ retention_py/
 │   ├── engine.py          9-Step Retention Engine, disposal executor, quarterly reviews, freeze/dry-run
 │   ├── enterprise.py      API key validation, intake queue processor, disposal dispatch webhooks
 │   ├── middleware.py      Security headers (nonce CSP), CSRF validation, session enforcement
-│   ├── backups.py         Automated database backup routines and storage rotation
+│   ├── backups.py         Encrypted database backups, restore and the restore drill
+│   ├── worker/            Background worker: retention runs, notices, backups, dispatch
 │   ├── routes/            FastAPI APIRouters:
 │   │   ├── public.py          Landing, auth, registration, trial onboarding, email verification
 │   │   ├── dashboard.py       Role-aware executive compliance dashboard
@@ -108,7 +108,7 @@ retention_py/
 │   │   └── platform.py        Platform Super-Admin portal
 │   ├── static/            Bootstrap 5.3 stylesheets, client scripts, branding assets
 │   └── templates/         Jinja2 HTML templates (themed in 3Consulting orange & teal)
-├── tests/                 Pytest test suite (199 test cases covering all modules)
+├── tests/                 Pytest test suite (over 700 tests)
 └── storage/               Secure attachments, application logs, backups (gitignored)
 ```
 
@@ -132,7 +132,7 @@ Comprehensive operational, developer, and compliance handbooks are available in 
 ```bash
 cd retention_py
 pip install -r requirements.txt
-python -m pytest tests/          # executes full 199-test suite
+python -m pytest tests/          # runs the full test suite
 ```
 
 To run the development server locally:
@@ -148,7 +148,7 @@ python main.py                   # Starts on http://127.0.0.1:8200
 
 ## Production Deployment
 
-1. Configure environment variables in `.env` (Database URL, `SECRET_KEY`, SMTP credentials, Paystack keys).
+1. Configure environment variables in `.env` (Database URL, `SECRET_KEY`, SMTP credentials).
 2. Execute schema migrations:
    ```bash
    alembic upgrade head
@@ -156,6 +156,10 @@ python main.py                   # Starts on http://127.0.0.1:8200
 3. Run behind Nginx/Caddy reverse proxy with TLS 1.3:
    ```bash
    uvicorn main:app --host 0.0.0.0 --port 8200 --workers 4
+   ```
+4. Run the background worker as its own process:
+   ```bash
+   python -m app.worker
    ```
 
 ### InMotion shared cPanel deployment gate
