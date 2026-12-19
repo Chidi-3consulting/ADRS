@@ -2,9 +2,9 @@
 
 ``tenant_context`` (app/core/context.py) puts the signed-in group and scopes into
 ``db.info``; from then on every SELECT, and every bulk UPDATE or DELETE, through that database
-session is limited to the group, and the governed tables to the person's entities and units. Background jobs, the platform
-console and sign-in never set it, so they are unaffected. A deliberate cross-group query says
-so with ``.execution_options(skip_tenant_filter=True)``."""
+session is limited to the group, and the governed tables to the person's entities and units.
+Background jobs, the platform console and sign-in never set it, so they are unaffected. A
+deliberate cross-group query says so with ``.execution_options(skip_tenant_filter=True)``."""
 
 from sqlalchemy import event, or_
 from sqlalchemy.orm import Session, with_loader_criteria
