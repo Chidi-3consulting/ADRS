@@ -117,3 +117,17 @@ def handle_set_org_status(
     }, request.client.host if request.client else None)
 
     return RedirectResponse(url="/platform/organizations", status_code=303)
+
+
+@router.get("/platform/network-check")
+def network_check(request: Request, session: dict = Depends(require_platform())):
+    """How this request's address reached the app, to set TRUSTED_PROXY_HOPS on a new host:
+    the peer is the last hop; X-Forwarded-For lists what each proxy appended."""
+    from app.core.net import _hops, client_ip
+
+    return {
+        "peer": request.client.host if request.client else None,
+        "x_forwarded_for": request.headers.get("x-forwarded-for"),
+        "trusted_proxy_hops": _hops(),
+        "client_ip": client_ip(request),
+    }

@@ -1,4 +1,5 @@
 """Per-request context: who is asking, in which group, at which scopes, and what they may do."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session
 from app.core.clock import utcnow
-from app.core.permissions import role_has
+from app.core.permissions import GROUP_ONLY, role_has
 from app.database import get_db
 
 
@@ -17,10 +18,10 @@ class Ctx:
     user_id: int
     org_id: int
     memberships: list[tuple[str, str, int]]  # (role, scope_type, scope_id)
-    full_entity_ids: set[int] | None          # None = every entity in the group
+    full_entity_ids: set[int] | None  # None = every entity in the group
     unit_ids: set[int] = field(default_factory=set)
     unit_entity: dict[int, int] = field(default_factory=dict)  # unit id -> entity id
-    entity_ids: list[int] = field(default_factory=list)       # every entity in the group
+    entity_ids: list[int] = field(default_factory=list)  # every entity in the group
     default_entity_id: int = 0
     is_platform_admin: bool = False
 
@@ -40,8 +41,20 @@ class Ctx:
         return unit_id == scope_id
 
     def can(self, permission: str, entity_id: int | None = None, unit_id: int | None = None) -> bool:
-        return any(role_has(role, permission) and self._covers(st, sid, entity_id, unit_id)
-                   for role, st, sid in self.memberships)
+        if permission in GROUP_ONLY:
+            return self.can_for_group(permission)
+        return any(
+            role_has(role, permission) and self._covers(st, sid, entity_id, unit_id)
+            for role, st, sid in self.memberships
+        )
+
+    def can_for_group(self, permission: str) -> bool:
+        """Held through a role for the whole group, not one company or department."""
+        return any(role_has(role, permission) and st == "group" for role, st, _ in self.memberships)
+
+    @property
+    def sees_whole_group(self) -> bool:
+        return self.full_entity_ids is None
 
     def only_own_records(self) -> bool:
         """True when the only role held is Data Owner: they work in the categories they own.
@@ -55,16 +68,29 @@ class Ctx:
 def build_ctx(db: Session, user_id: int, org_id: int) -> Ctx:
     from app.core.platform import is_platform_staff
     from app.models import Entity, Membership, Unit, User
+
     now = utcnow()
-    rows = [m for m in db.query(Membership)
-            .filter(Membership.user_id == user_id, Membership.organization_id == org_id)
-            .execution_options(skip_tenant_filter=True).all()
-            if m.expires_at is None or m.expires_at > now]
+    rows = [
+        m
+        for m in db.query(Membership)
+        .filter(Membership.user_id == user_id, Membership.organization_id == org_id)
+        .execution_options(skip_tenant_filter=True)
+        .all()
+        if m.expires_at is None or m.expires_at > now
+    ]
     memberships = [(m.role, m.scope_type, m.scope_id) for m in rows]
-    entity_ids = [e.id for e in db.query(Entity.id).filter(Entity.organization_id == org_id)
-                  .order_by(Entity.id).execution_options(skip_tenant_filter=True).all()]
-    unit_entity = {u.id: u.entity_id for u in db.query(Unit).filter(Unit.organization_id == org_id)
-                   .execution_options(skip_tenant_filter=True).all()}
+    entity_ids = [
+        e.id
+        for e in db.query(Entity.id)
+        .filter(Entity.organization_id == org_id)
+        .order_by(Entity.id)
+        .execution_options(skip_tenant_filter=True)
+        .all()
+    ]
+    unit_entity = {
+        u.id: u.entity_id
+        for u in db.query(Unit).filter(Unit.organization_id == org_id).execution_options(skip_tenant_filter=True).all()
+    }
     if any(st == "group" for _, st, _ in memberships):
         full, units = None, set()
     else:
@@ -74,9 +100,17 @@ def build_ctx(db: Session, user_id: int, org_id: int) -> Ctx:
     default = next((e for e in entity_ids if full is None or e in full), entity_ids[0] if entity_ids else 0)
     if full is not None and not full and units:
         default = unit_entity.get(min(units), default)
-    return Ctx(user_id=user_id, org_id=org_id, memberships=memberships, full_entity_ids=full,
-               unit_ids=units, unit_entity=unit_entity, entity_ids=entity_ids, default_entity_id=default,
-               is_platform_admin=is_platform_staff(user))
+    return Ctx(
+        user_id=user_id,
+        org_id=org_id,
+        memberships=memberships,
+        full_entity_ids=full,
+        unit_ids=units,
+        unit_entity=unit_entity,
+        entity_ids=entity_ids,
+        default_entity_id=default,
+        is_platform_admin=is_platform_staff(user),
+    )
 
 
 def apply_scope(db: Session, ctx: Ctx) -> None:
@@ -107,4 +141,5 @@ def require(permission: str):
         if not ctx.can(permission):
             raise HTTPException(status_code=403, detail="Permission denied")
         return ctx
+
     return dependency

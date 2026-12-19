@@ -1,0 +1,83 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>These terms are an agreement between {{ legal.COMPANY }} ("3Consulting", "we") and the organisation that opens a
+SafeData workspace ("the Customer", "you"). The person who accepts them confirms they may bind the Customer.</p>
+
+<h2 class="h5 fw-bold mt-4">1. The service</h2>
+<p>SafeData is an online service for tracking an organisation's records by reference and the dates that start
+each retention clock, applying retention periods to them, notifying people before data is due for deletion, recording disposal decisions and keeping
+an audit trail. We provide it from {{ app_url }} and may improve or change it; we will not remove a core feature
+during a paid term without telling you at least 30 days before.</p>
+<p>SafeData helps you manage your own compliance. It does not give legal advice, and you remain responsible for your
+retention periods, legal bases and decisions about your data.</p>
+
+<h2 class="h5 fw-bold mt-4">2. Accounts and access</h2>
+<ul>
+  <li>Your Owners decide who joins the workspace and with which role. People join by invitation.</li>
+  <li>Keep sign-in details confidential. Owners and Administrators must use two-factor sign-in, also when they sign in with single sign-on.</li>
+  <li>Tell us at once at <a href="mailto:{{ legal.SECURITY_EMAIL }}">{{ legal.SECURITY_EMAIL }}</a> if you suspect
+    unauthorised use.</li>
+</ul>
+
+<h2 class="h5 fw-bold mt-4">3. Your data</h2>
+<p>You keep all rights in the data you put into SafeData ("Customer Data"). We process it only to provide the service
+and as set out in the <a href="/legal/dpa">Data Processing Agreement</a>, which forms part of these terms. You are
+responsible for having a lawful basis to give us Customer Data and for its accuracy.</p>
+<p>You may export your records, audit log and register at any time, including while a subscription is unpaid.</p>
+
+<h2 class="h5 fw-bold mt-4">4. Acceptable use</h2>
+<p>You will follow the <a href="/legal/acceptable-use">Acceptable Use Policy</a>. We may suspend access that breaks it
+or that puts the service or other customers at risk; we will tell you why and restore access once it is resolved.</p>
+
+<h2 class="h5 fw-bold mt-4">5. Trial, fees and payment</h2>
+<ul>
+  <li>A new workspace starts with a 14-day free trial.</li>
+  <li>After the trial, the service is paid by subscription at the price shown when you subscribe. Subscriptions renew
+    for the same period unless cancelled before renewal. Prices exclude taxes, which are added where the law requires.</li>
+  <li>If a trial ends without a subscription, or a subscription is cancelled or unpaid, the workspace becomes
+    read-only: you can still sign in, read, export and download your data, but not add or change it, and API keys
+    can read but not write. Paying restores full access.</li>
+  <li>Refunds are covered in section 6.</li>
+</ul>
+
+<h2 class="h5 fw-bold mt-4">6. Cancellation and refunds</h2>
+<p>You may cancel at any time from the billing page; the subscription runs to the end of the period already paid.
+Fees already paid are not refunded, except where the law requires it or where we end the service without cause, in
+which case we refund the unused part of the period.</p>
+
+<h2 class="h5 fw-bold mt-4">7. End of the service and deletion</h2>
+<p>An Owner may ask for the workspace to be deleted. It is closed at once and deleted 30 days later, unless the
+request is withdrawn in that time; encrypted backups containing it expire within a further 30 days. If a workspace
+stays read-only for 12 months, we will email its Owners and may delete it 30 days after that notice. Export your data
+before deletion: deleted data cannot be recovered.</p>
+
+<h2 class="h5 fw-bold mt-4">8. Security and availability</h2>
+<p>We protect the service with the measures described on the <a href="/security">Security</a> page and in the Data
+Processing Agreement. We aim for high availability but do not guarantee uninterrupted service; planned maintenance
+is announced in advance where possible. A service level agreement with credits is available on enterprise plans.</p>
+
+<h2 class="h5 fw-bold mt-4">9. Confidentiality</h2>
+<p>Each party keeps the other's non-public information confidential and uses it only for this agreement.</p>
+
+<h2 class="h5 fw-bold mt-4">10. Warranties</h2>
+<p>We will provide the service with reasonable skill and care. Otherwise, to the extent the law allows, the service is
+provided as is, and we make no other promises about it.</p>
+
+<h2 class="h5 fw-bold mt-4">11. Liability</h2>
+<p>Neither party is liable for indirect or consequential loss, or loss of profit, revenue or goodwill. Each party's
+total liability under these terms in any 12 months is limited to the fees the Customer paid in those 12 months. These
+limits do not apply to liability that cannot be limited by law, to the Customer's payment obligations, or to a breach
+of confidentiality or of the Data Processing Agreement caused by wilful misconduct.</p>
+
+<h2 class="h5 fw-bold mt-4">12. Changes to these terms</h2>
+<p>We may update these terms. For a material change we will give Owners at least 30 days' notice by email; continuing
+to use the service after that means accepting the change. If you do not accept it you may cancel and we will refund
+the unused part of any prepaid period.</p>
+
+<h2 class="h5 fw-bold mt-4">13. Law and disputes</h2>
+<p>These terms are governed by the laws of the Federal Republic of Nigeria. The parties will first try to settle a
+dispute by negotiation; failing that, the courts of Lagos State have jurisdiction.</p>
+
+<h2 class="h5 fw-bold mt-4">14. Contact</h2>
+<p>{{ legal.COMPANY }} · <a href="mailto:{{ legal.SUPPORT_EMAIL }}">{{ legal.SUPPORT_EMAIL }}</a></p>
+{% endblock %}

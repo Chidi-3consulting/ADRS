@@ -8,6 +8,7 @@ Microsoft: the multi-tenant "organizations" endpoint (work and school accounts o
 email in a Microsoft token is whatever the user's tenant admin typed, so it is trusted only
 when Microsoft says the domain owner verified it (optional claim xms_edov); otherwise the
 caller decides (for example: the organisation registered its tenant id)."""
+
 from __future__ import annotations
 
 import base64
@@ -42,9 +43,9 @@ class Provider:
 @dataclass(frozen=True)
 class Identity:
     provider: str
-    subject: str          # stable id at the provider (Microsoft: "<tenant id>:<object id>")
-    email: str            # lower case
-    email_trusted: bool   # the provider vouches that this person owns the address
+    subject: str  # stable id at the provider (Microsoft: "<tenant id>:<object id>")
+    email: str  # lower case
+    email_trusted: bool  # the provider vouches that this person owns the address
     tenant_id: str | None = None
     name: str = ""
 
@@ -54,11 +55,18 @@ def is_guid(value: str) -> bool:
 
 
 _SPECS = {
-    "microsoft": ("Microsoft", "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
-                  "https://login.microsoftonline.com/organizations/oauth2/v2.0/token",
-                  "https://login.microsoftonline.com/common/discovery/v2.0/keys"),
-    "google": ("Google", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token",
-               "https://www.googleapis.com/oauth2/v3/certs"),
+    "microsoft": (
+        "Microsoft",
+        "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+        "https://login.microsoftonline.com/organizations/oauth2/v2.0/token",
+        "https://login.microsoftonline.com/common/discovery/v2.0/keys",
+    ),
+    "google": (
+        "Google",
+        "https://accounts.google.com/o/oauth2/v2/auth",
+        "https://oauth2.googleapis.com/token",
+        "https://www.googleapis.com/oauth2/v3/certs",
+    ),
 }
 
 
@@ -82,12 +90,20 @@ def code_challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
-def authorization_url(p: Provider, *, state: str, nonce: str, verifier: str, redirect_uri: str,
-                      login_hint: str | None = None) -> str:
-    params = {"client_id": p.client_id, "response_type": "code", "redirect_uri": redirect_uri,
-              "scope": "openid email profile", "state": state, "nonce": nonce,
-              "code_challenge": code_challenge(verifier), "code_challenge_method": "S256",
-              "prompt": "select_account"}
+def authorization_url(
+    p: Provider, *, state: str, nonce: str, verifier: str, redirect_uri: str, login_hint: str | None = None
+) -> str:
+    params = {
+        "client_id": p.client_id,
+        "response_type": "code",
+        "redirect_uri": redirect_uri,
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": nonce,
+        "code_challenge": code_challenge(verifier),
+        "code_challenge_method": "S256",
+        "prompt": "select_account",
+    }
     if login_hint:
         params["login_hint"] = login_hint
     return f"{p.authorize_endpoint}?{urlencode(params)}"
@@ -107,8 +123,9 @@ def verify_id_token(p: Provider, token: str, nonce: str, jwks=None) -> dict:
     try:
         key = (jwks or _jwks(p)).get_signing_key_from_jwt(token).key
         required = ["iss", "aud", "exp", "iat"] + (["sub"] if p.name == "google" else ["tid", "oid"])
-        claims = jwt.decode(token, key, algorithms=["RS256"], audience=p.client_id, leeway=_LEEWAY,
-                            options={"require": required})
+        claims = jwt.decode(
+            token, key, algorithms=["RS256"], audience=p.client_id, leeway=_LEEWAY, options={"require": required}
+        )
     except jwt.PyJWTError as e:
         raise OIDCError(f"{p.name}: invalid ID token ({e.__class__.__name__})") from None
     if not nonce or claims.get("nonce") != nonce:
@@ -146,10 +163,20 @@ def identity_from(p: Provider, claims: dict) -> Identity:
 def exchange_code(p: Provider, code: str, verifier: str, redirect_uri: str) -> str:
     """Code -> ID token, at the provider's token endpoint (server to server)."""
     import httpx
+
     try:
-        resp = httpx.post(p.token_endpoint, timeout=10, data={
-            "grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri,
-            "client_id": p.client_id, "client_secret": p.client_secret, "code_verifier": verifier})
+        resp = httpx.post(
+            p.token_endpoint,
+            timeout=10,
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "client_id": p.client_id,
+                "client_secret": p.client_secret,
+                "code_verifier": verifier,
+            },
+        )
     except httpx.HTTPError as e:
         raise OIDCError(f"{p.name}: token endpoint unreachable ({e.__class__.__name__})") from None
     if resp.status_code != 200:

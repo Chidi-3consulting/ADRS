@@ -1,0 +1,20 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>SafeData uses only the cookies it needs to sign you in and keep you secure. There are no analytics, advertising or
+third-party tracking cookies, so we do not ask for cookie consent.</p>
+<div class="table-responsive">
+<table class="table table-sm small">
+  <thead><tr><th>Cookie</th><th>Purpose</th><th>Lasts</th></tr></thead>
+  <tbody>
+    <tr><td><code>SafeData_session</code></td><td>Keeps you signed in; the session itself is stored on our server</td>
+        <td>Until you sign out or the browser closes; ends after inactivity</td></tr>
+    <tr><td><code>SafeData_pre</code></td><td>Carries the sign-in step between your password and your two-factor code</td>
+        <td>Browser session</td></tr>
+    <tr><td><code>SafeData_sso</code></td><td>Protects a Microsoft or Google sign-in against forgery while it is in progress</td>
+        <td>10 minutes</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Your light or dark theme choice is kept in your browser's local storage, not in a cookie, and never leaves your
+device.</p>
+{% endblock %}

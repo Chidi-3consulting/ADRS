@@ -32,9 +32,6 @@
   <li class="nav-item">
     <a class="nav-link {{ 'active' if active_tab == 'general' else '' }}" href="/settings?tab=general">Retention and email</a>
   </li>
-  <li class="nav-item">
-    <a class="nav-link {{ 'active' if active_tab == 'twofa' else '' }}" href="/settings?tab=twofa">Two-Factor auth</a>
-  </li>
 </ul>
 
 <!-- Tab 1: Organization Profile -->
@@ -158,58 +155,5 @@
   </div>
 </div>
 
-<!-- Tab 3: Two-Factor Authentication -->
-{% elif active_tab == 'twofa' %}
-<div class="card shadow-sm border-0 bg-white mx-auto" style="max-width: 640px;">
-  <div class="card-body">
-    <h1 class="h5 mb-3 fw-bold text-dark">Two-Factor authentication (2FA)</h1>
-
-    {% if new_recovery %}
-      <div class="alert alert-success">
-        <strong>2FA Enabled.</strong> Save these one-time recovery codes somewhere safe — they are shown only once:
-        <pre class="mt-2 mb-0 font-monospace bg-light p-2 text-dark">{{ new_recovery | join('\n') }}</pre>
-      </div>
-      <a href="/settings?tab=twofa" class="btn btn-primary w-100 fw-bold">Done</a>
-
-    {% elif user.twofa_enabled %}
-      <p class="text-success fw-semibold">Two-factor authentication is active on your account.</p>
-      <form method="post" action="/settings/save" onsubmit="return confirm('Disable 2FA? Your account will be protected by password only.');">
-        {{ csrf_field | safe }}
-        <input type="hidden" name="tab" value="twofa">
-        <input type="hidden" name="action" value="disable">
-        <div class="mb-3" style="max-width: 320px;">
-          <label class="form-label small fw-semibold">Confirm password to disable</label>
-          <input type="password" name="password" class="form-control form-control-sm" required>
-        </div>
-        <button class="btn btn-outline-danger btn-sm fw-bold">Disable 2FA</button>
-      </form>
-
-    {% else %}
-      <p class="text-muted small">Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator, then enter the 6-digit verification code to enable.</p>
-      <div class="text-center mb-3">
-        <canvas id="qr"></canvas>
-      </div>
-      <p class="small text-muted text-center">Can'scan? Enter this key manually: <code class="font-monospace text-primary fw-bold">{{ setup_secret }}</code></p>
-      <form method="post" action="/settings/save">
-        {{ csrf_field | safe }}
-        <input type="hidden" name="tab" value="twofa">
-        <input type="hidden" name="action" value="enable">
-        <div class="mb-3 mx-auto" style="max-width: 240px;">
-          <label class="form-label small fw-semibold">Verification code</label>
-          <input name="code" class="form-control text-center font-monospace" placeholder="123456" autocomplete="one-time-code" required>
-        </div>
-        <button class="btn btn-primary w-100 fw-bold btn-sm">Enable 2FA</button>
-      </form>
-      <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js" integrity="sha384-HGmnkDZJy7mRkoARekrrj0VjEFSh9a0Z8qxGri/kTTAJkgR8hqD1lHsYSh3JdzRi" crossorigin="anonymous"></script>
-      <script nonce="{{ csp_nonce }}">
-        window.addEventListener('DOMContentLoaded', () => {
-          if (typeof QRCode !== 'undefined') {
-            QRCode.toCanvas(document.getElementById('qr'), "{{ totp_uri }}", { width: 200 });
-          }
-        });
-      </script>
-    {% endif %}
-  </div>
-</div>
 {% endif %}
 {% endblock %}

@@ -3,6 +3,7 @@
 SafeData posts disposal notices to the address saved on a connected system. That address
 must be a public http(s) URL: never localhost, a private network, or a cloud metadata address.
 """
+
 import ipaddress
 import socket
 from urllib.parse import urlparse
@@ -10,8 +11,7 @@ from urllib.parse import urlparse
 
 def _blocked_ip(ip: str) -> bool:
     a = ipaddress.ip_address(ip)
-    return (a.is_private or a.is_loopback or a.is_link_local or a.is_reserved
-            or a.is_multicast or a.is_unspecified)
+    return a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast or a.is_unspecified
 
 
 def url_problem(url: str, resolve: bool = False) -> str | None:

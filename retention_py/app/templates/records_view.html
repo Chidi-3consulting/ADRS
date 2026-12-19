@@ -25,7 +25,8 @@
       <p class="text-muted small mb-0 mt-1">Registered on {{ record.created_at.strftime('%Y-%m-%d %H:%M UTC') if record.created_at else '' }}</p>
     </div>
     <div class="d-flex gap-2">
-      {% if record.status != 'disposed' and user_role in ['admin', 'dpo'] %}
+      {% set eid = record.category.entity_id %}
+      {% if record.status != 'disposed' and can('records.edit', eid) %}
         <a href="/records/edit/{{ record.id }}" class="btn btn-outline-primary btn-sm d-flex align-items-center gap-1">
           Edit details
         </a>
@@ -211,7 +212,7 @@
       </div>
 
       <!-- Reassign Category Card -->
-      {% if record.status != 'disposed' and user_role in ['admin', 'dpo'] %}
+      {% if record.status != 'disposed' and can('records.reassign', eid) %}
       <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in">
         <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
           <h2 class="h6 fw-bold text-dark mb-0">Reassign data category</h2>
@@ -246,13 +247,17 @@
 
     <!-- Right Column: Lifecycle Actions & Safeguards -->
     <div class="col-lg-5">
-      {% if record.status != 'disposed' and user_role in ['admin', 'dpo'] %}
+      {% if record.status != 'disposed' and (can('records.dispose.request', eid) or can('records.legal_hold', eid)) %}
       <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in">
         <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
           <h2 class="h5 fw-bold text-dark mb-0">Lifecycle governance actions</h2>
         </div>
         <div class="card-body p-4 d-flex flex-column gap-3">
-          {% if record.status == 'disposal_requested' %}
+          {% if record.status == 'disposal_requested' and not can('records.dispose.approve', eid) %}
+            <div class="alert alert-warning py-2 small mb-1 rounded-3">
+              <strong>Awaiting approval.</strong> A Privacy Officer, Administrator or Owner must approve this disposal.
+            </div>
+          {% elif record.status == 'disposal_requested' %}
             <div class="alert alert-warning py-2 small mb-1 rounded-3">
               Awaiting secondary approval. A <strong>different</strong> authorized compliance team member must confirm with step-up verification.
             </div>
@@ -265,6 +270,12 @@
                 <button class="btn btn-outline-secondary btn-sm w-100">Reject</button>
               </form>
             </div>
+          {% elif not record.legal_hold and not can('records.dispose.approve', eid) %}
+            {% if can('records.dispose.request', eid) %}
+            <button type="button" class="btn btn-destructive btn-sm w-100 py-2 fw-bold" data-bs-toggle="modal" data-bs-target="#stepUpModal" data-action="/records/dispose/{{ record.id }}" data-title="Request disposal (needs approval)">
+              <i class="bi bi-shield-lock-fill me-1"></i> Request disposal (needs approval)
+            </button>
+            {% endif %}
           {% elif not record.legal_hold %}
             <button type="button" class="btn btn-destructive btn-sm w-100 py-2 fw-bold" data-bs-toggle="modal" data-bs-target="#stepUpModal" data-action="/records/dispose/{{ record.id }}" data-title="{{ 'Request Disposal (Four-Eyes Approval)' if record.category.requires_dual_approval else 'Execute Safe Disposal Now' }}">
               <i class="bi bi-shield-lock-fill me-1"></i> {{ 'Request Disposal (Four-Eyes Approval)' if record.category.requires_dual_approval else 'Execute Safe Disposal Now' }}
@@ -272,7 +283,8 @@
           {% endif %}
 
           <!-- Legal Hold Action -->
-          {% if not record.legal_hold %}
+          {% if not can('records.legal_hold', eid) %}
+          {% elif not record.legal_hold %}
             <form method="post" action="/records/legal_hold/{{ record.id }}">
               {{ csrf_field | safe }}
               <input type="hidden" name="action" value="apply">

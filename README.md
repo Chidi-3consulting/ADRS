@@ -55,8 +55,6 @@ SafeData is a complete, full-featured standalone SaaS platform. All capabilities
 * **Retention run & simulation:** admins can simulate a retention run or a consent withdrawal (nothing is changed) and then run it for real; the collection queue is the set of records whose retention period has been reached.
 * **Comprehensive Regulatory Registers:**
   * **Article 30 RoPA:** Record of Processing Activities register with third-party processor mappings (`RopaProcessor`).
-  * **DPIA Risk Engine:** Data Protection Impact Assessments with necessity, proportionality, likelihood, and severity scoring.
-  * **Article 33/34 Breach Register:** Incident logging with automated **72-hour statutory notification countdowns**, severity grading, and authority/subject notification timestamps.
   * **Consent Receipts:** Digital consent certificates with cryptographic SHA-256 receipt hashes.
 * **Interactive 8-Chapter Solution Manual:** Built-in operational handbook rendered at `/help`.
 * **Two-Pass Validated Bulk Import:** Dry-run CSV validation before committing records to the register.
@@ -104,7 +102,7 @@ retention_py/
 │   │   ├── api_v1.py          Enterprise REST API v1 endpoints
 │   │   ├── integrations_routes.py Connected systems, API keys, mapping, logs
 │   │   ├── ropa.py            Article 30 RoPA register and processor sub-entries
-│   │   ├── app_pages.py       Audit verifier, DPIA, Breaches, Settings, Help, Billing
+│   │   ├── app_pages.py       Audit verifier, Settings, Help, Billing
 │   │   ├── import_records.py  Two-pass validated CSV bulk importer
 │   │   ├── recalculations.py  Retention period recalculation queue
 │   │   └── platform.py        Platform Super-Admin portal

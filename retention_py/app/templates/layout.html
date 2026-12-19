@@ -157,6 +157,11 @@
         Billing
       </a>
       {% endif %}
+      {% if can('org.delete') %}
+      <a href="/organization" class="{{ 'active' if active_nav == 'organization' else '' }}">
+        Export or close
+      </a>
+      {% endif %}
     {% else %}
       <div class="nav-group-label">Help</div>
     {% endif %}

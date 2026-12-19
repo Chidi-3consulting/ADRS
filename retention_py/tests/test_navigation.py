@@ -107,3 +107,10 @@ def test_dsar_module_is_gone_from_code_templates_and_models():
         if p.suffix in {".py", ".html", ".js"} and "dsar" in p.read_text(encoding="utf-8", errors="ignore").lower()
     ]
     assert hits == [], f"DSAR references remain in: {hits}"
+
+
+def test_dpia_and_breach_tables_are_gone():
+    """SafeData tracks retention only. Seeded retention categories named after DPIAs or breaches stay."""
+    from app.database import Base
+
+    assert {"dpia_assessments", "breach_incidents"} & set(Base.metadata.tables) == set()

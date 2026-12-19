@@ -42,8 +42,8 @@ SafeData is delivered as a **unified, full standalone SaaS application**. Rather
 │ • Legal Holds & Consent Receipts   │ • Outbound Disposal Webhooks       │
 │ • Retention & consent simulation   │ • Real-time Consent Signals        │
 │ • Article 30 RoPA & Processor DPA  │ • Connected External Systems Hub   │
-│ • Breach Register (72h Countdown)  │ • Sliding-Window Rate Limiting     │
-│ • DPIA Risk Scoring Assessments    │ • Real-Time Integration Audit Logs │
+│ • Consent-Withdrawal Clock         │ • Sliding-Window Rate Limiting     │
+│ • Account-Closure Clock            │ • Real-Time Integration Audit Logs │
 │ • Tamper-Evident Hash Chain        │ • Outbound Ops Webhooks (Slack/etc)│
 │ • 8-Chapter Solution Manual        │ • Two-Pass Validated Bulk Import   │
 └────────────────────────────────────┴────────────────────────────────────┘
@@ -63,8 +63,6 @@ Every licensed organisation workspace has direct access to the entire governance
 | **Legal Hold Management** | Litigation / Regulatory Audit Freezing & Lifting | Full Audit-Attributed Workflow |
 | **Retention simulation** | Dry-run of a retention run or consent withdrawal | Admin-only; changes nothing |
 | **Article 30 RoPA** | Processing Activities Register with Sub-Processors | Exportable Regulatory Register |
-| **Incident Management** | Security Breach Log with Statutory Notifications | 72-Hour Notification Countdown |
-| **Risk Assessments** | DPIA Matrix (Necessity, Likelihood, Severity) | Automated Risk Level Scoring |
 | **Consent Governance** | Digital Consent Certificates & Inbound Revocations | SHA-256 Receipts & Signal Matching |
 | **Cryptographic Proof** | Tamper-Evident Hash-Chained Audit Ledger | SHA-256 Re-Verification Tool |
 | **External Integration** | Outbound Webhook Dispatch (`/SafeData/disposal`) | Asynchronous Dispatcher with Retries |
@@ -149,23 +147,19 @@ SafeData supports three distinct disposal trigger mechanisms:
 
 3. **RoPA (Record of Processing Activities)**: Article 30 compliance register documenting categories of processing, data transfers, security measures, controller/processor roles, and linked sub-processor records via `RopaProcessor`.
 
-4. **Breach Incident Management**: Log and track data breaches with severity scoring (low/medium/high/critical), 72-hour notification deadlines, authority and data subject notification tracking, and full status workflow (`open` → `contained` → `notified` → `closed`).
+4. **Consent Receipt Tracking**: Records individual consent events with purpose, lawful basis, channel, timestamps, and cryptographic receipt hashes. Tracks withdrawals.
 
-5. **DPIA (Data Protection Impact Assessment)**: Risk assessment module with necessity, proportionality, likelihood, and severity scoring. Generates composite risk levels (low/medium/high) with mitigation tracking and approval workflow.
+5. **Bulk Data Importer**: Two-pass validation importer for ingesting legacy data registers safely via CSV. Tracks import jobs with row-level success/failure reporting.
 
-6. **Consent Receipt Tracking**: Records individual consent events with purpose, lawful basis, channel, timestamps, and cryptographic receipt hashes. Tracks withdrawals.
+6. **Integrations Manager (Enterprise)**: API Key management (SHA-256 hashed, shown once), Connected Systems registry, Field Mapping, Auto-Categorisation rule engines, Intake Queue, and Disposal Dispatch.
 
-7. **Bulk Data Importer**: Two-pass validation importer for ingesting legacy data registers safely via CSV. Tracks import jobs with row-level success/failure reporting.
+7. **Notifications Centre**: In-app notification system with role-based routing, DPO fallback for unowned categories, follow-up reminders for unread notifications (>3 days), and escalation alerts.
 
-8. **Integrations Manager (Enterprise)**: API Key management (SHA-256 hashed, shown once), Connected Systems registry, Field Mapping, Auto-Categorisation rule engines, Intake Queue, and Disposal Dispatch.
+8. **Recalculation Queue**: When category retention rules are modified, affected records are queued for review. Administrators can approve recalculation or keep original dates.
 
-9. **Notifications Centre**: In-app notification system with role-based routing, DPO fallback for unowned categories, follow-up reminders for unread notifications (>3 days), and escalation alerts.
+9. **Billing & Subscription**: 14-day free trial, subscription management, enterprise licence key redemption, and trial expiry enforcement.
 
-10. **Recalculation Queue**: When category retention rules are modified, affected records are queued for review. Administrators can approve recalculation or keep original dates.
-
-11. **Billing & Subscription**: 14-day free trial, subscription management, enterprise licence key redemption, and trial expiry enforcement.
-
-12. **Platform Administration**: Multi-tenant platform dashboard for super-admins to manage all organisations, generate licence keys, and monitor platform health.
+10. **Platform Administration**: Multi-tenant platform dashboard for super-admins to manage all organisations, generate licence keys, and monitor platform health.
 
 ---
 

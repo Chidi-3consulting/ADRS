@@ -131,7 +131,8 @@
           {% endif %}
         </div>
         <div class="card-body p-0">
-          <!-- Bulk Action Bar -->
+          <!-- Bulk Action Bar: disposes at once, so approvers only -->
+          {% if can('records.dispose.approve') %}
           <div id="bulkActionBar" class="d-none bg-danger bg-opacity-10 border-bottom border-danger border-opacity-25 px-4 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2">
               <span class="badge bg-danger text-white fw-bold px-2 py-1" id="selectedCountBadge">0 selected</span>
@@ -146,6 +147,7 @@
               </button>
             </div>
           </div>
+          {% endif %}
 
           <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle small">
@@ -168,7 +170,7 @@
                 {% set is_expired = rec.retention_end_date and rec.retention_end_date <= today_date %}
                 <tr class="{{ 'table-light' if rec.status == 'disposed' else '' }}">
                   <td class="ps-3">
-                    {% if rec.status != 'disposed' and not rec.legal_hold %}
+                    {% if rec.status != 'disposed' and not rec.legal_hold and can('records.dispose.approve') %}
                       <input type="checkbox" class="form-check-input record-checkbox" value="{{ rec.id }}" data-expired="{{ 'true' if is_expired else 'false' }}">
                     {% else %}
                       <input type="checkbox" class="form-check-input" disabled title="{{ 'On legal hold' if rec.legal_hold else 'Already disposed' }}">
@@ -280,6 +282,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const modalCount = document.getElementById('modalSelectedCount');
   const bulkInput = document.getElementById('bulkRecordIdsInput');
   const btnSelectAllDue = document.getElementById('btnSelectAllDue');
+  if (!bulkBar) return;  // only approvers get bulk disposal
 
   function updateSelection() {
     const selected = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);

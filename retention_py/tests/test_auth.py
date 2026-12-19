@@ -10,7 +10,7 @@ def test_registration_flow(client, db):
         "email": "john@skyline.com",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     }, follow_redirects=False)
 
     assert response.status_code == 303
@@ -33,7 +33,7 @@ def test_login_flow(client, db):
         "email": "john@skyline.com",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     })
 
     # Try logging in
@@ -74,7 +74,7 @@ def test_login_wrong_password_on_real_account_is_audited_to_its_org(client, db):
     client.post("/register", data={
         "org_name": "Skyline Ltd", "domain": "skyline.com", "user_name": "John Doe",
         "email": "john@skyline.com", "password": "Xyq9$mNpL2!k", "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG",
+        "country": "NG", "accept_terms": "1",
     })
     org = db.query(Organization).filter(Organization.primary_domain == "skyline.com").one()
 
@@ -92,7 +92,7 @@ def test_3consult_domain_and_subdomains_register_as_free_enterprise(client, db):
         r = client.post("/register", data={
             "org_name": f"3C {domain}", "domain": domain, "user_name": "Staff",
             "email": f"staff@{domain}", "password": "Xyq9$mNpL2!k", "password_confirm": "Xyq9$mNpL2!k",
-            "country": "NG",
+            "country": "NG", "accept_terms": "1",
         }, follow_redirects=False)
         assert r.status_code == 303, domain
         org = db.query(Organization).filter(Organization.primary_domain == domain).one()
@@ -103,7 +103,7 @@ def test_lookalike_domain_does_not_get_free_tier(client, db):
     r = client.post("/register", data={
         "org_name": "Impostor", "domain": "evil3consult-ng.com", "user_name": "Mallory",
         "email": "mallory@evil3consult-ng.com", "password": "Xyq9$mNpL2!k", "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG",
+        "country": "NG", "accept_terms": "1",
     }, follow_redirects=False)
     assert r.status_code == 303
     org = db.query(Organization).filter(Organization.primary_domain == "evil3consult-ng.com").one()

@@ -1,6 +1,6 @@
 # SafeData — Compliance, Audit & Security Hardening Handbook
 
-This handbook provides DPOs, Data Protection Auditors, Information Security Officers, and Compliance Managers with an exhaustive breakdown of regulatory alignments, pre-seeded regulatory libraries, tamper-evident verification mechanisms, security controls, and incident response workflows implemented in **SafeData**.
+This handbook provides DPOs, Data Protection Auditors, Information Security Officers, and Compliance Managers with an exhaustive breakdown of regulatory alignments, pre-seeded regulatory libraries, tamper-evident verification mechanisms, and security controls implemented in **SafeData**.
 
 ---
 
@@ -77,8 +77,6 @@ Every jurisdiction also receives the **5 Dual-Framework** categories (BOTH): Cro
 | **GDPR** Art. 17 | Right to Erasure | Implemented via `execute_disposal()` (delete/anonymise) and Consent Withdrawal API (`/api/v1/consent/withdraw`) |
 | **GDPR** Art. 25 | Data Protection by Design | Dual-approval safeguards, automated retention math, legal hold superiority |
 | **GDPR** Art. 30 | Records of Processing | Dedicated `ropa_entries` register with sub-processor tracking via `RopaProcessor` |
-| **GDPR** Art. 33 | Breach Notification (72 hrs) | `BreachIncident` model with severity scoring, 72-hour `notify_deadline`, authority and data subject notification tracking |
-| **GDPR** Art. 35 | DPIA | `DpiaAssessment` model with necessity, proportionality, likelihood, severity scoring and risk level calculation |
 | **NDPR** Part 2.2 | Data Processing Principles | Mandates explicit retention periods per category; prohibits indefinite retention |
 | **NDPR** Part 2.5 | Data Security | Multi-layer RBAC, bcrypt hashing, TOTP 2FA, nonce-based CSP, CSRF, login throttling |
 | **NDPR** Part 4.1 | Annual Audit | Country-aware compliance report generator with NITDA-compatible export |
@@ -312,93 +310,7 @@ Per-request nonce-based CSP headers prevent cross-site scripting:
 
 ---
 
-## 6. Data Breach Incident Management (72-Hour SLA)
-
-Under GDPR Art. 33, NDPR Part 2.10, and equivalent laws, data breaches must be reported to supervisory authorities within **72 hours** of awareness.
-
-### 6.1 Breach Lifecycle
-
-```
-┌─────────────────┐      Log Incident      ┌─────────────────┐
-│ Breach Detected │ ────────────────────── │      open       │
-└─────────────────┘                        └────────┬────────┘
-                                                    │
-                                        Start 72-Hour Countdown
-                                                    │
-                                                    ▼
-                                           ┌─────────────────┐
-                                           │   contained     │
-                                           └────────┬────────┘
-                                                    │
-                                        Notify Authority + Subjects
-                                                    │
-                                                    ▼
-                                           ┌─────────────────┐
-                                           │    notified     │
-                                           └────────┬────────┘
-                                                    │
-                                           Close Investigation
-                                                    │
-                                                    ▼
-                                           ┌─────────────────┐
-                                           │     closed      │
-                                           └─────────────────┘
-```
-
-### 6.2 BreachIncident Model Properties
-
-| Property | Description |
-| :--- | :--- |
-| `reference` | Unique incident reference number |
-| `title` | Incident title |
-| `description` | Detailed description |
-| `discovered_at` | When the breach was discovered |
-| `occurred_at` | When the breach actually occurred |
-| `severity` | `low`, `medium`, `high`, or `critical` |
-| `affected_records` | Estimated number of records affected |
-| `status` | `open` → `contained` → `notified` → `closed` |
-| `notify_deadline` | 72-hour notification deadline (auto-calculated) |
-| `notified_authority_at` | When the supervisory authority was notified |
-| `notified_subjects_at` | When data subjects were notified |
-| `reported_by` | User who logged the incident |
-
----
-
-## 7. DPIA (Data Protection Impact Assessment) Module
-
-The `DpiaAssessment` model implements risk scoring per GDPR Art. 35:
-
-### 7.1 Scoring Components
-
-| Dimension | Scale | Description |
-| :--- | :---: | :--- |
-| `necessity_score` | 1–5 | How necessary is the processing? |
-| `proportionality_score` | 1–5 | Is the processing proportionate to the purpose? |
-| `likelihood_score` | 1–5 | How likely is the risk to materialise? |
-| `severity_score` | 1–5 | How severe would the impact be? |
-
-### 7.2 Risk Calculation
-
-- `risk_score` = `likelihood_score` × `severity_score` (composite, 1–25)
-- `risk_level`:
-  - `low` — risk_score ≤ 5
-  - `medium` — risk_score 6–14
-  - `high` — risk_score ≥ 15
-
-### 7.3 DPIA Workflow
-
-Status progression: `draft` → `in_review` → `approved` / `rejected`
-
-| Field | Description |
-| :--- | :--- |
-| `mitigation` | Risk mitigation measures documented |
-| `assessed_by` | User who conducted the assessment |
-| `approved_by` | User who approved (or rejected) |
-| `approved_at` | Approval timestamp |
-
----
-
-## 8. Consent Receipt Tracking
+## 6. Consent Receipt Tracking
 
 The `ConsentReceipt` model provides cryptographic evidence of individual consent events:
 
@@ -414,7 +326,7 @@ The `ConsentReceipt` model provides cryptographic evidence of individual consent
 
 ---
 
-## 9. Subscription & Access Enforcement
+## 7. Subscription & Access Enforcement
 
 SafeData enforces subscription status and trial expiry at the middleware level:
 

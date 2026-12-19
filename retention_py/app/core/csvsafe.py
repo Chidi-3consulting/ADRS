@@ -1,5 +1,6 @@
 """CSV export helpers. Spreadsheet programs run cells that start with = + - @ as formulas,
 so a record reference like =HYPERLINK(...) must be neutralised before it is exported."""
+
 import csv
 
 _DANGEROUS = ("=", "+", "-", "@", "\t", "\r")

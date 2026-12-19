@@ -7,6 +7,7 @@ signed with HMAC-SHA256 under a key from the environment, which they cannot reco
 AUDIT_SIGNING_KEYS = "k2:<secret>,k1:<older secret>"   the first signs; the rest still verify,
 so a key can be rotated without invalidating older entries. When unset, a key is derived from
 SECRET_KEY (key id "sk1"); set a separate key in production so the two can be rotated apart."""
+
 import hashlib
 import hmac
 import os
@@ -25,6 +26,7 @@ def keys() -> list[tuple[str, bytes]]:
     raw = os.getenv("AUDIT_SIGNING_KEYS", "").strip()
     if not raw:
         from app.config import SECRET_KEY
+
         derived = hmac.new(SECRET_KEY.encode("utf-8"), b"safedata-audit-signing-v1", hashlib.sha256).digest()
         return [("sk1", derived)]
     out: list[tuple[str, bytes]] = []
@@ -42,7 +44,7 @@ def keys() -> list[tuple[str, bytes]]:
 
 def _message(entry) -> bytes:
     created = entry.created_at.strftime("%Y-%m-%d %H:%M:%S") if entry.created_at else ""
-    return f"{entry.id}|{entry.organization_id}|{entry.row_hash or ''}|{created}".encode("utf-8")
+    return f"{entry.id}|{entry.organization_id}|{entry.row_hash or ''}|{created}".encode()
 
 
 def sign(entry) -> None:

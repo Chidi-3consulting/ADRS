@@ -2,6 +2,7 @@
 
 Roles are held through memberships at a scope (a whole group, one entity or one unit), so the
 same person can be an Owner of one company and an Auditor of another."""
+
 ROLES = ("owner", "admin", "privacy_officer", "data_owner", "contributor", "auditor", "viewer")
 
 ROLE_LABELS = {
@@ -24,10 +25,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "records.view": _ALL,
     "records.create": _GOV | {"data_owner", "contributor"},
     "records.import": _GOV | {"data_owner", "contributor"},
-    # Editing records and asking for disposal stay with governance roles, as before the
-    # scoped roles existed; widening them to data owners is a product decision.
-    "records.edit": _GOV,
-    "records.dispose.request": _GOV,
+    # Data owners edit the record references in the categories they own and ask for their
+    # disposal; a governance role approves (records.dispose.approve). Decision 2026-12-14.
+    "records.edit": _GOV | {"data_owner"},
+    "records.dispose.request": _GOV | {"data_owner"},
     "records.dispose.approve": _GOV,
     "records.legal_hold": _GOV,
     "records.reassign": _GOV,
@@ -53,11 +54,31 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "org.delete": frozenset({"owner"}),
 }
 
+# Permissions that act on the whole group (its settings, API keys and connected systems,
+# retention runs, verified domains, billing). Only a role held for the group grants them:
+# an Administrator of one company does not run the group.
+GROUP_ONLY = frozenset(
+    {
+        "settings.manage",
+        "integrations.manage",
+        "retention.run",
+        "domains.manage",
+        "billing.manage",
+        "org.delete",
+    }
+)
+
 # The old three-role model (admin / dpo / data_owner) is still read by templates and older
 # code; every scoped role maps onto one of them during the transition.
-LEGACY_ROLE = {"owner": "admin", "admin": "admin", "privacy_officer": "dpo",
-               "data_owner": "data_owner", "contributor": "data_owner",
-               "auditor": "data_owner", "viewer": "data_owner"}
+LEGACY_ROLE = {
+    "owner": "admin",
+    "admin": "admin",
+    "privacy_officer": "dpo",
+    "data_owner": "data_owner",
+    "contributor": "data_owner",
+    "auditor": "data_owner",
+    "viewer": "data_owner",
+}
 
 # Strongest first; used to pick the legacy role when someone holds several.
 ROLE_PRIORITY = ROLES

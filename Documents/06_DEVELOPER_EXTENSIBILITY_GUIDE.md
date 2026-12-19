@@ -31,7 +31,7 @@ retention_py/
 │   ├── models.py             # 27+ Declarative SQLAlchemy ORM models
 │   ├── routes/               # FastAPI APIRouter blueprints
 │   │   ├── api_v1.py         # Enterprise REST API endpoints (/api/v1/*)
-│   │   ├── app_pages.py      # Core web pages (audit, users, settings, breach, DPIA, consent)
+│   │   ├── app_pages.py      # Core web pages (audit, users, settings, consent)
 │   │   ├── categories.py     # Data Category management routes
 │   │   ├── dashboard.py      # Role-based dashboard views
 │   │   ├── import_records.py # Bulk CSV importer routes
@@ -124,8 +124,8 @@ SafeData uses **SQLAlchemy 2.0 Declarative Models**. The system contains **27+ m
 | `AuditLog` | `audit_log` | Append-only, hash-chained audit trail: `action`, `entity_type`, `entity_id`, `performed_by`, `details` (JSON), `prev_hash`, `row_hash` |
 | `RopaEntry` | `ropa_entries` | Record of Processing Activities (Art. 30): `role_type` (controller/processor), data subjects, recipients, transfers, security measures |
 | `RopaProcessor` | `ropa_processors` | Sub-processor records linked to RoPA entries: `processor_name`, `processing_purpose`, `contract_reference` |
-| `DpiaAssessment` | `dpia_assessments` | DPIA with risk scoring: necessity, proportionality, likelihood, severity → composite `risk_score` and `risk_level`. Status: draft/in_review/approved/rejected |
-| `BreachIncident` | `breach_incidents` | Breach management: `severity` (low/medium/high/critical), `status` (open/contained/notified/closed), `notify_deadline` (72hr), authority and subject notification tracking |
+| `DpiaAssessment` | `dpia_assessments` | Not used: no screens or API. Left from an earlier design; candidate for removal. |
+| `BreachIncident` | `breach_incidents` | Not used: no screens or API. Left from an earlier design; candidate for removal. |
 | `ConsentReceipt` | `consent_receipts` | Individual consent events with `purpose`, `lawful_basis`, `channel`, `given_at`, `withdrawn_at`, `receipt_hash` |
 | `Notification` | `notifications` | In-app notifications: `type`, `subject`, `message`, `status` (pending/sent/failed), `read_at`, `follow_up_sent_at`, `owner_missing` flag |
 

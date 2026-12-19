@@ -160,6 +160,7 @@ def cmd_create_admin(args) -> int:
         db.commit()
         db.refresh(user)
         from app.domain.org.memberships import grant
+
         grant(db, user.id, user.organization_id, "owner")
         record_password_history(db, user.id, pwd_hash)
 
@@ -213,8 +214,16 @@ def _platform_org(db):
         slug = "3consulting"
         if db.query(Organization).filter(Organization.slug == slug).first() is not None:
             slug = re.sub(r"[^a-z0-9]+", "-", PLATFORM_EMAIL_DOMAIN)[:50]
-        org = Organization(name="3Consulting", slug=slug, primary_domain=PLATFORM_EMAIL_DOMAIN, country="NG",
-                           tier="enterprise", status="active", subscription_status="active", billing_mode="internal")
+        org = Organization(
+            name="3Consulting",
+            slug=slug,
+            primary_domain=PLATFORM_EMAIL_DOMAIN,
+            country="NG",
+            tier="enterprise",
+            status="active",
+            subscription_status="active",
+            billing_mode="internal",
+        )
         db.add(org)
         db.commit()
         create_default_entity(db, org)
@@ -306,8 +315,16 @@ def cmd_grant_platform_role(args) -> int:
             log.error("Platform roles are only for addresses at %s.", PLATFORM_EMAIL_DOMAIN)
             return 1
         if user.platform_role == "platform_owner" and role != "platform_owner":
-            others = db.query(User).filter(User.platform_role == "platform_owner", User.id != user.id,
-                                           User.is_active.is_(True), User.deleted_at.is_(None)).count()
+            others = (
+                db.query(User)
+                .filter(
+                    User.platform_role == "platform_owner",
+                    User.id != user.id,
+                    User.is_active.is_(True),
+                    User.deleted_at.is_(None),
+                )
+                .count()
+            )
             if not others:
                 log.error("%s is the last Platform Owner; make another one first.", email)
                 return 1
@@ -336,8 +353,11 @@ def cmd_set_billing_mode(args) -> int:
     try:
         key = (args.org or "").strip().lower()
         q = db.query(Organization)
-        org = (q.filter(Organization.id == int(key)).first() if key.isdigit() else None) \
-            or q.filter(Organization.slug == key).first() or q.filter(Organization.primary_domain == key).first()
+        org = (
+            (q.filter(Organization.id == int(key)).first() if key.isdigit() else None)
+            or q.filter(Organization.slug == key).first()
+            or q.filter(Organization.primary_domain == key).first()
+        )
         if org is None:
             log.error("No organisation with id, slug or domain %r.", args.org)
             return 1
@@ -368,9 +388,23 @@ def cmd_set_billing_mode(args) -> int:
             org.comp_reason = args.reason.strip()
             org.comp_granted_by = None  # set from the server's command line, not by a signed-in person
         db.commit()
-        log_audit(db, org.id, "billing_mode_changed", "organization", org.id, None,
-                  {"from": before, "to": args.mode, "plan": org.comp_plan, "until": args.until,
-                   "reason": org.comp_reason, "via": "cli"}, None)
+        log_audit(
+            db,
+            org.id,
+            "billing_mode_changed",
+            "organization",
+            org.id,
+            None,
+            {
+                "from": before,
+                "to": args.mode,
+                "plan": org.comp_plan,
+                "until": args.until,
+                "reason": org.comp_reason,
+                "via": "cli",
+            },
+            None,
+        )
         log.info("%s: billing mode %s -> %s", org.name, before, args.mode)
         return 0
     finally:
@@ -394,11 +428,18 @@ def cmd_sign_audit_log(_args) -> int:
             check = _verify_org_chain(db, org_id, limit=10**9)
             if not check["ok"]:
                 failed.append(org_id)
-                log.error("Organisation %s: chain broken at entry %s; not signed. Investigate first.",
-                          org_id, check["first_broken_log_id"])
+                log.error(
+                    "Organisation %s: chain broken at entry %s; not signed. Investigate first.",
+                    org_id,
+                    check["first_broken_log_id"],
+                )
                 continue
-            rows = (db.query(AuditLog).filter(AuditLog.organization_id == org_id, AuditLog.signature.is_(None),
-                                              AuditLog.row_hash.isnot(None)).order_by(AuditLog.id).all())
+            rows = (
+                db.query(AuditLog)
+                .filter(AuditLog.organization_id == org_id, AuditLog.signature.is_(None), AuditLog.row_hash.isnot(None))
+                .order_by(AuditLog.id)
+                .all()
+            )
             for row in rows:
                 sign(row)
             db.commit()
@@ -407,6 +448,81 @@ def cmd_sign_audit_log(_args) -> int:
         return 1 if failed else 0
     finally:
         db.close()
+
+
+def _storage():
+    from app.core.storage import get_storage
+
+    return get_storage()
+
+
+def _same_database(a: str, b: str) -> bool:
+    from sqlalchemy.engine import make_url
+
+    def norm(u):
+        u = make_url(u)
+        return (u.get_backend_name(), u.host, u.port, (u.database or "").replace("\\", "/").lower())
+
+    return norm(a) == norm(b)
+
+
+def cmd_list_backups(_args) -> int:
+    from app.backups import PREFIX
+
+    for key, modified in _storage().list(PREFIX):
+        print(f"{modified:%Y-%m-%d %H:%M}  {key}")
+    return 0
+
+
+def cmd_restore_backup(args) -> int:
+    """Restore a backup into an empty database. Restoring over the live database is refused
+    unless --replace-live is given the words I-UNDERSTAND: the safe way is a new database,
+    checked, then DATABASE_URL pointed at it."""
+    from app.backups import RestoreError, load_backup, restore_into
+    from app.database import engine
+
+    live = engine.url.render_as_string(hide_password=False)
+    if _same_database(args.target_url, live) and args.replace_live != "I-UNDERSTAND":
+        log.error(
+            "That is the live database. Restore into a new database instead "
+            "(or pass --replace-live I-UNDERSTAND after taking the app offline)."
+        )
+        return 1
+    try:
+        data, kind = load_backup(_storage(), args.key)
+        restore_into(data, kind, args.target_url)
+    except RestoreError as exc:
+        log.error("%s", exc)
+        return 1
+    log.info("Restored %s into the target database.", args.key)
+    return 0
+
+
+def cmd_backup_drill(args) -> int:
+    """The monthly restore test: newest backup (or --key) into a scratch database, then counts."""
+    from app.backups import RestoreError, latest_backup, restore_drill
+    from app.database import SessionLocal
+
+    storage = _storage()
+    key = args.key or latest_backup(storage)
+    if not key:
+        log.error("No backups found.")
+        return 1
+    db = SessionLocal()
+    try:
+        report = restore_drill(db, storage, key, args.target_url)
+    except RestoreError as exc:
+        log.error("%s", exc)
+        return 1
+    finally:
+        db.close()
+    print(f"Backup: {report['key']}")
+    for table, n in report["tables"].items():
+        print(f"  {table:<16} live {n['live']:>8}   restored {n['restored']:>8}")
+    chains = "intact" if report["audit_chain_ok"] else f"BROKEN: {report['broken_organisations']}"
+    print(f"  audit chains    {chains}")
+    print("Restore drill passed." if report["ok"] else "Restore drill FAILED.")
+    return 0 if report["ok"] else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -421,6 +537,16 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate").set_defaults(fn=cmd_migrate)
     sub.add_parser("adopt-legacy-db").set_defaults(fn=cmd_adopt_legacy_db)
+    sub.add_parser("list-backups", help="list stored backups, oldest first").set_defaults(fn=cmd_list_backups)
+    rb = sub.add_parser("restore-backup", help="restore a backup into an empty database")
+    rb.add_argument("--key", required=True, help="backup key, from list-backups")
+    rb.add_argument("--target-url", required=True, help="database URL of an EMPTY database")
+    rb.add_argument("--replace-live", default="", help="I-UNDERSTAND to allow the live database as the target")
+    rb.set_defaults(fn=cmd_restore_backup)
+    bd = sub.add_parser("backup-drill", help="restore the newest backup into a scratch database and compare")
+    bd.add_argument("--key", default="", help="a particular backup (default: the newest)")
+    bd.add_argument("--target-url", required=True, help="database URL of an EMPTY scratch database")
+    bd.set_defaults(fn=cmd_backup_drill)
 
     ca = sub.add_parser("create-admin", help="create or repair an admin login")
     ca.add_argument("--email", required=True, help="admin email; its domain becomes the organisation domain")
@@ -432,8 +558,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     ca.set_defaults(fn=cmd_create_admin)
 
-    po = sub.add_parser("create-platform-owner",
-                        help="create or repair a Platform Owner (password from SAFEDATA_ADMIN_PASSWORD or a prompt)")
+    po = sub.add_parser(
+        "create-platform-owner",
+        help="create or repair a Platform Owner (password from SAFEDATA_ADMIN_PASSWORD or a prompt)",
+    )
     po.add_argument("--email", required=True, help="an address at PLATFORM_EMAIL_DOMAIN")
     po.add_argument("--name", default=None)
     po.set_defaults(fn=cmd_create_platform_owner)
@@ -451,8 +579,9 @@ def main(argv: list[str] | None = None) -> int:
     bm.add_argument("--reason", default=None, help="why (recorded in the audit trail)")
     bm.set_defaults(fn=cmd_set_billing_mode)
 
-    sub.add_parser("sign-audit-log", help="sign audit entries written before signing began (intact chains only)"
-                   ).set_defaults(fn=cmd_sign_audit_log)
+    sub.add_parser(
+        "sign-audit-log", help="sign audit entries written before signing began (intact chains only)"
+    ).set_defaults(fn=cmd_sign_audit_log)
 
     args = p.parse_args(argv)
     return args.fn(args)

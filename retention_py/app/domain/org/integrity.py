@@ -1,7 +1,7 @@
 """Every governed row belongs to an entity of its own group; checked on every save.
 
 New rows that do not name an entity get one: a record takes its category's entity, a RoPA
-entry or DPIA its category's, a consent receipt its record's, anything else the group's
+entry its category's, a consent receipt its record's, anything else the group's
 default entity (created on first use for a group that has none). Naming an entity of another
 group, a record entity different from its category's, or a unit of another entity is refused.
 Moving a record to a category of another entity moves the record with it."""
@@ -111,7 +111,7 @@ def _check_record(session, rec, is_new, cache):
 def _fill_other(session, obj):
     m = _models()
     source = None
-    if isinstance(obj, (m.RopaEntry, m.DpiaAssessment)) and obj.category_id is not None:
+    if isinstance(obj, m.RopaEntry) and obj.category_id is not None:
         source = session.get(m.DataCategory, obj.category_id)
     elif isinstance(obj, m.ConsentReceipt) and obj.record_id is not None:
         source = session.get(m.DataRecord, obj.record_id)
@@ -122,7 +122,7 @@ def _fill_other(session, obj):
 @event.listens_for(Session, "before_flush")
 def _fill_and_check_entities(session, flush_context, instances):
     m = _models()
-    scoped = (m.DataCategory, m.DataRecord, m.RopaEntry, m.DpiaAssessment, m.BreachIncident, m.ConsentReceipt)
+    scoped = (m.DataCategory, m.DataRecord, m.RopaEntry, m.ConsentReceipt)
     new = [o for o in session.new if isinstance(o, scoped)]
     dirty = [o for o in session.dirty if isinstance(o, scoped)]
     if not new and not dirty:

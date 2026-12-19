@@ -1,0 +1,53 @@
+# Staging: a full copy of production (same Docker image, same hardened settings) on its own
+# database, address and branch. Changes go here first; production is updated only after they
+# have been checked here. Create it on Render as a second Blueprint whose file path is
+# retention_py/render.staging.yaml. It holds test data only: never copy customer data into it.
+databases:
+  - name: safedata-staging-db
+    region: frankfurt
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+envVarGroups:
+  - name: safedata-staging-secrets
+    envVars:
+      - { key: SECRET_KEY, generateValue: true }
+services:
+  - type: web
+    name: safedata-staging-web
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    branch: staging
+    dockerfilePath: ./retention_py/Dockerfile
+    dockerContext: ./retention_py
+    preDeployCommand: python -m app.cli migrate
+    healthCheckPath: /healthz
+    envVars: &env
+      - fromGroup: safedata-staging-secrets
+      - { key: APP_ENV, value: production }
+      - { key: SENTRY_ENVIRONMENT, value: staging }
+      - { key: BACKUP_ENCRYPTION_KEY, sync: false }
+      - { key: APP_URL, value: https://staging.safedata.3consult-ng.com }
+      - { key: ALLOWED_HOSTS, value: staging.safedata.3consult-ng.com }
+      - { key: TRUSTED_PROXY_HOPS, sync: false }
+      - { key: AUDIT_SIGNING_KEYS, sync: false }
+      - { key: SENTRY_DSN, sync: false }
+      - { key: DATABASE_URL, fromDatabase: { name: safedata-staging-db, property: connectionString } }
+      - { key: STORAGE_BACKEND, value: s3 }
+      - { key: S3_BUCKET, sync: false }
+      - { key: S3_ENDPOINT_URL, sync: false }
+      - { key: S3_ACCESS_KEY_ID, sync: false }
+      - { key: S3_SECRET_ACCESS_KEY, sync: false }
+      - { key: SMTP_HOST, sync: false }
+      - { key: SMTP_USER, sync: false }
+      - { key: SMTP_PASS, sync: false }
+  - type: worker
+    name: safedata-staging-worker
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    branch: staging
+    dockerfilePath: ./retention_py/Dockerfile
+    dockerContext: ./retention_py
+    dockerCommand: python -m app.worker
+    envVars: *env

@@ -88,6 +88,7 @@ def test_registry_names():
         "intake",
         "consent_retry",
         "audit_chain",
+        "purge_closed_organizations",
     }
 
 

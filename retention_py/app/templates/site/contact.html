@@ -1,0 +1,30 @@
+{% extends "site/_page.html" %}
+{% block page %}
+<div class="row g-4">
+  <div class="col-md-6">
+    <h2 class="h6 fw-bold">Support</h2>
+    <p class="small mb-1">Questions about your workspace, billing or the API.</p>
+    <p class="mb-0"><a href="mailto:{{ legal.SUPPORT_EMAIL }}">{{ legal.SUPPORT_EMAIL }}</a></p>
+    <p class="small text-muted">We reply within one business day (Monday to Friday, West Africa Time).</p>
+  </div>
+  <div class="col-md-6">
+    <h2 class="h6 fw-bold">Privacy and data protection</h2>
+    <p class="small mb-1">Requests about your personal data, or our Data Processing Agreement.</p>
+    <p class="mb-0"><a href="mailto:{{ legal.PRIVACY_EMAIL }}">{{ legal.PRIVACY_EMAIL }}</a></p>
+  </div>
+  <div class="col-md-6">
+    <h2 class="h6 fw-bold">Security</h2>
+    <p class="small mb-1">Vulnerabilities, suspected misuse or a lost device.</p>
+    <p class="mb-0"><a href="mailto:{{ legal.SECURITY_EMAIL }}">{{ legal.SECURITY_EMAIL }}</a></p>
+    <p class="small text-muted">See the <a href="/security#disclosure">disclosure policy</a>.</p>
+  </div>
+  {% if status_page_url %}
+  <div class="col-md-6">
+    <h2 class="h6 fw-bold">Service status</h2>
+    <p class="small mb-1">Current availability and planned maintenance.</p>
+    <p class="mb-0"><a href="{{ status_page_url }}">{{ status_page_url }}</a></p>
+  </div>
+  {% endif %}
+</div>
+<p class="small text-muted mt-4 mb-0">{{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}.</p>
+{% endblock %}

@@ -9,3 +9,11 @@ ignore = ["S101"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency injection is declared in argument defaults on purpose.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.params.Depends", "fastapi.Form", "fastapi.File"]
+
+[tool.ruff.lint.per-file-ignores]
+# Migration tests insert legacy rows with literal SQL; long lines keep each row readable.
+"tests/test_foundation_migrations.py" = ["E501", "S608"]

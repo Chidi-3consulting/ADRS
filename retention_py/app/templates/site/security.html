@@ -1,0 +1,41 @@
+{% extends "site/_page.html" %}
+{% block page %}
+<p>SafeData holds other organisations' records about people, so security is part of the product, not an extra. This
+page is our trust centre: how we protect data, and how to report a problem.</p>
+
+<h2 class="h5 fw-bold mt-4">How we protect data</h2>
+<div class="row g-3 small">
+  <div class="col-md-6"><strong>Separation between customers.</strong> Every database query is limited to the signed-in
+    organisation automatically, and tests try to cross that boundary on every change.</div>
+  <div class="col-md-6"><strong>Access by role and scope.</strong> Seven roles, granted for a whole group, one company or
+    one department, optionally until a date.</div>
+  <div class="col-md-6"><strong>Strong sign-in.</strong> Passwords hashed with bcrypt; two-factor sign-in, required for
+    administrators; Microsoft and Google single sign-on; server-side sessions that end on inactivity.</div>
+  <div class="col-md-6"><strong>Tamper-evident audit log.</strong> Every change is recorded in a hash chain signed with a
+    key kept outside the database, verified every day and never pruned.</div>
+  <div class="col-md-6"><strong>Encryption.</strong> TLS with HSTS for every connection; encrypted backups; two-factor
+    secrets encrypted at rest.</div>
+  <div class="col-md-6"><strong>Hosting and backups.</strong> EU hosting in Frankfurt; daily backups kept 30 days and
+    restored in regular tests.</div>
+  <div class="col-md-6"><strong>Secure development.</strong> Every change runs over 650 automated tests, dependency
+    vulnerability and secret scans, and produces a software bill of materials.</div>
+  <div class="col-md-6"><strong>Web protections.</strong> Content Security Policy with nonces, CSRF tokens, upload type
+    checks, and rate limits on sign-in, sign-up and the API.</div>
+</div>
+<p class="small mt-3">Documents: <a href="/legal/dpa">Data Processing Agreement</a> ·
+  <a href="/legal/subprocessors">Subprocessors</a> · <a href="/legal/privacy">Privacy Notice</a>{% if status_page_url %} ·
+  <a href="{{ status_page_url }}">Service status</a>{% endif %}</p>
+
+<h2 class="h5 fw-bold mt-4" id="disclosure">Reporting a vulnerability</h2>
+<p>If you believe you have found a security problem in SafeData, email
+  <a href="mailto:{{ legal.SECURITY_EMAIL }}">{{ legal.SECURITY_EMAIL }}</a> with the steps to reproduce it.</p>
+<ul class="small">
+  <li>We acknowledge reports within 3 business days and tell you when it is fixed.</li>
+  <li>Test only against your own trial workspace. Do not access, change or keep other people's data; stop and tell us
+    if you reach any.</li>
+  <li>No denial-of-service, spam, social engineering or physical attacks.</li>
+  <li>Give us reasonable time to fix the problem before telling anyone else.</li>
+</ul>
+<p class="small">We will not take legal action against research that follows these rules in good faith, and we will
+credit you if you wish. Machine-readable contact: <a href="/.well-known/security.txt">security.txt</a>.</p>
+{% endblock %}

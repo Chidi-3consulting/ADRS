@@ -24,6 +24,8 @@ class Organization(Base):
     country = Column(String(2), nullable=True)
     tier = Column(Enum("core", "enterprise"), default="core", nullable=False)
     status = Column(Enum("active", "trial", "suspended"), default="trial", nullable=False)
+    # An Owner asked to close the workspace: it locks now and is deleted 30 days later (offboarding.py)
+    deletion_requested_at = Column(DateTime, nullable=True)
     subscription_status = Column(Enum("trial", "active", "past_due", "cancelled"), default="trial", nullable=False)
     billing_email = Column(String(255), nullable=True)
     last_payment_at = Column(DateTime, nullable=True)
@@ -57,6 +59,9 @@ class User(Base):
     must_change_password = Column(Boolean, default=False, nullable=False)
     last_login_at = Column(DateTime, nullable=True)
     email_verified_at = Column(DateTime, nullable=True)
+    # Which version of the Terms / Privacy Notice / DPA this person accepted, and when (app/core/legal.py)
+    terms_version = Column(String(20), nullable=True)
+    terms_accepted_at = Column(DateTime, nullable=True)
     verification_token_hash = Column(String(64), nullable=True)
     is_platform_admin = Column(Boolean, default=False, nullable=False)
     platform_role = Column(Enum("platform_owner", "super_admin", "support", name="platform_role"), nullable=True)
@@ -435,54 +440,6 @@ class RopaProcessor(Base):
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
 
     ropa_entry = relationship("RopaEntry", back_populates="processors")
-
-
-class DpiaAssessment(Base):
-    __tablename__ = "dpia_assessments"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
-    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
-    title = Column(String(255), nullable=False)
-    category_id = Column(Integer, ForeignKey("data_categories.id", ondelete="SET NULL"), nullable=True)
-    description = Column(Text, nullable=True)
-    necessity_score = Column(Integer, default=1, nullable=False)
-    proportionality_score = Column(Integer, default=1, nullable=False)
-    likelihood_score = Column(Integer, default=1, nullable=False)
-    severity_score = Column(Integer, default=1, nullable=False)
-    risk_score = Column(Integer, default=0, nullable=False)
-    risk_level = Column(Enum("low", "medium", "high"), default="low", nullable=False)
-    mitigation = Column(Text, nullable=True)
-    status = Column(Enum("draft", "in_review", "approved", "rejected"), default="draft", nullable=False)
-    assessed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    approved_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    approved_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=func.now(), nullable=False)
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
-    entity = relationship("Entity", foreign_keys=[entity_id])
-
-
-class BreachIncident(Base):
-    __tablename__ = "breach_incidents"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
-    entity_id = Column(Integer, ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False, index=True)
-    reference = Column(String(50), nullable=False)
-    title = Column(String(255), nullable=False)
-    description = Column(Text, nullable=True)
-    discovered_at = Column(DateTime, nullable=False)
-    occurred_at = Column(DateTime, nullable=True)
-    severity = Column(Enum("low", "medium", "high", "critical"), default="medium", nullable=False)
-    affected_records = Column(Integer, nullable=True)
-    status = Column(Enum("open", "contained", "notified", "closed"), default="open", nullable=False)
-    notify_deadline = Column(DateTime, nullable=False)
-    notified_authority_at = Column(DateTime, nullable=True)
-    notified_subjects_at = Column(DateTime, nullable=True)
-    reported_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, default=func.now(), nullable=False)
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
-    entity = relationship("Entity", foreign_keys=[entity_id])
 
 
 class ConsentReceipt(Base):

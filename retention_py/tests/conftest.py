@@ -3,6 +3,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ["APP_ENV"] = "test"
+# Most tests sign in Owners and Administrators without 2FA; tests/test_twofa_policy.py turns the rule on.
+os.environ["SAFEDATA_REQUIRE_ADMIN_2FA"] = "0"
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "sqlite:///" + os.path.join(ROOT, "test.db").replace("\\", "/")
 )

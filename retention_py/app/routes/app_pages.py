@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.core.sessions import active_for as active_sessions
 from app.auth import get_session, hash_password, verify_password, set_session, encrypt_totp_secret, decrypt_totp_secret
+from app.core import pricing
 from app.helpers import get_country_regulation_labels, get_framework_badge, log_audit
 from app.core.notices import NOTICE_STAGE_CHOICES, format_stages, parse_stages
 from app.engine import notice_stages_for
@@ -107,7 +108,8 @@ def view_audit_log(request: Request, page: int = 1, action: str = "", entity_typ
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
 
     # Build query
-    q = db.query(AuditLog).filter(AuditLog.organization_id == org_id)
+    from app.core.audit_scope import scoped as _audit_scoped
+    q = _audit_scoped(db.query(AuditLog).filter(AuditLog.organization_id == org_id), ctx)
     if action:
         q = q.filter(AuditLog.action == action)
     if entity_type:
@@ -141,9 +143,9 @@ def view_audit_log(request: Request, page: int = 1, action: str = "", entity_typ
     chain_valid = chain_result["ok"]
 
     # Distinct actions for filter dropdown
-    actions = [r[0] for r in db.query(AuditLog.action).filter(
+    actions = [r[0] for r in _audit_scoped(db.query(AuditLog.action).filter(
         AuditLog.organization_id == org_id
-    ).distinct().order_by(AuditLog.action).all()]
+    ), ctx).distinct().order_by(AuditLog.action).all()]
 
     # Fetch user names for performed_by
     user_map = {}
@@ -178,7 +180,9 @@ def export_audit_csv(request: Request, db: Session = Depends(get_db), ctx: Ctx =
         return RedirectResponse(url="/login", status_code=303)
 
     org_id = session["org_id"]
-    logs = db.query(AuditLog).filter(AuditLog.organization_id == org_id).order_by(AuditLog.id.desc()).all()
+    from app.core.audit_scope import scoped as _audit_scoped
+    logs = (_audit_scoped(db.query(AuditLog).filter(AuditLog.organization_id == org_id), ctx)
+            .order_by(AuditLog.id.desc()).all())
 
     users = {u.id: u.name for u in db.query(User).filter(User.organization_id == org_id).all()}
 
@@ -298,21 +302,7 @@ def clear_read_notifications(request: Request, db: Session = Depends(get_db), ct
     return RedirectResponse(url="/notifications", status_code=303)
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#   LEGAL  (team and invitations: app/routes/team.py)
-# ═══════════════════════════════════════════════════════════════════════════
-@router.get("/legal", response_class=HTMLResponse)
-def view_legal(request: Request, db: Session = Depends(get_db)):
-    session = get_session(request)
-    labels = get_country_regulation_labels(session.get("country", "OTHER") if session else "OTHER")
-
-    return templates.TemplateResponse(request=request, name="legal.html", context={
-        "page_title": "Legal & Terms of Service",
-        "wl_name": "SafeData",
-        "wl_footer": "3Consulting Limited",
-        "law_label": labels["law"]
-    })
-
+# Legal and other public pages: app/routes/site.py. Team and invitations: app/routes/team.py.
 
 # ═══════════════════════════════════════════════════════════════════════════
 #   SETTINGS
@@ -353,6 +343,8 @@ def view_settings(
     db: Session = Depends(get_db),
     ctx: Ctx = Depends(require("settings.manage")),
 ):
+    if tab == "twofa":  # two-factor sign-in moved to each person's profile
+        return RedirectResponse(url="/profile/2fa", status_code=303)
     session = get_session(request)
     if not session or "user_id" not in session:
         return RedirectResponse(url="/login", status_code=303)
@@ -400,32 +392,6 @@ def view_settings(
             "active_section": section,
             "fields": fields
         })
-
-    elif tab == "twofa":
-        user_id = session["user_id"]
-        user = db.query(User).filter(User.id == user_id).first()
-        context_data["user"] = user
-
-        if not user.twofa_enabled:
-            # Generate setup secret
-            setup_secret = session.get("2fa_setup_secret")
-            if not setup_secret:
-                from app.helpers import totp_generate_secret
-                setup_secret = totp_generate_secret()
-                # Store in session (in FastAPI session is usually client-side cookie via middleware, 
-                # but since set_session handles dict in request.state, we can check how get_session/set_session works in auth.py)
-                # Let's write the setup_secret to session dict.
-                session["2fa_setup_secret"] = setup_secret
-            
-            from app.helpers import totp_uri
-            totp_uri_val = totp_uri(setup_secret, user.email, "SafeData")
-            context_data["setup_secret"] = setup_secret
-            context_data["totp_uri"] = totp_uri_val
-
-        # If recovery codes were generated in POST, pass them
-        if "new_recovery_codes" in session:
-            context_data["new_recovery"] = session["new_recovery_codes"]
-            del session["new_recovery_codes"]
 
     # Retrieve error/success messages
     error_msg = session.pop("settings_error", None)
@@ -532,62 +498,6 @@ async def save_settings_post(request: Request, db: Session = Depends(get_db), ct
         redir = RedirectResponse(url=f"/settings?tab=general&sub_tab={sub_tab}&saved=1", status_code=303)
         set_session(redir, session)
         return redir
-
-    elif tab == "twofa":
-        action = form.get("action", "")
-        user = db.query(User).filter(User.id == user_id).first()
-
-        if action == "enable":
-            setup_secret = session.get("2fa_setup_secret", "")
-            code = str(form.get("code", "")).strip()
-
-            from app.helpers import totp_verify, generate_recovery_codes
-            if not setup_secret or not totp_verify(setup_secret, code):
-                session["settings_error"] = "Invalid verification code. Try again."
-                redir = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-                set_session(redir, session)
-                return redir
-
-            import json
-            rc = generate_recovery_codes(8)
-            user.twofa_enabled = True
-            user.twofa_secret = encrypt_totp_secret(setup_secret)
-            user.twofa_recovery = json.dumps(rc["hashed"])
-            db.commit()
-
-            log_audit(db, org_id, "user_updated", "user", user_id, user_id, {
-                "twofa": "enabled"
-            }, request.client.host if request.client else None)
-
-            # Store recovery codes in session so we show them once
-            session["new_recovery_codes"] = rc["plain"]
-            if "2fa_setup_secret" in session:
-                del session["2fa_setup_secret"]
-
-            redir = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-            set_session(redir, session)
-            return redir
-
-        elif action == "disable":
-            password = str(form.get("password", ""))
-            if not verify_password(password, user.password_hash):
-                session["settings_error"] = "Incorrect password."
-                redir = RedirectResponse(url="/settings?tab=twofa", status_code=303)
-                set_session(redir, session)
-                return redir
-
-            user.twofa_enabled = False
-            user.twofa_secret = None
-            user.twofa_recovery = None
-            db.commit()
-
-            log_audit(db, org_id, "user_updated", "user", user_id, user_id, {
-                "twofa": "disabled"
-            }, request.client.host if request.client else None)
-
-            redir = RedirectResponse(url="/settings?tab=twofa&saved=1", status_code=303)
-            set_session(redir, session)
-            return redir
 
     return RedirectResponse(url="/settings", status_code=303)
 
@@ -1270,4 +1180,5 @@ def view_billing(request: Request, db: Session = Depends(get_db), ctx: Ctx = Dep
         "page_title": "Billing & Subscription",
         "active_nav": "billing",
         "org": org,
+        "quotes": pricing.quotes(org.country if org else None),
     }))

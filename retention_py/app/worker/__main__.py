@@ -19,6 +19,9 @@ def _handle(_sig, _frm):
 
 if __name__ == "__main__":
     configure_logging(json_output=IS_PRODUCTION)
+    from app.core.monitoring import init as init_monitoring
+
+    init_monitoring("worker")
     signal.signal(signal.SIGTERM, _handle)
     signal.signal(signal.SIGINT, _handle)
     holder = f"{socket.gethostname()}:{os.getpid()}"

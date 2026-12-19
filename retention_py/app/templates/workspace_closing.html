@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 640px;">
+  <div class="card shadow-sm border-0 rounded-4 bg-white">
+    <div class="card-body p-4">
+      <h1 class="h4 fw-bold">This workspace is closing</h1>
+      <p>{{ org.name }} will be deleted on <strong>{{ delete_on.strftime('%d %B %Y') }}</strong>, with all its data.
+        It is locked until then.</p>
+      {% if is_owner %}
+      <div class="d-flex flex-wrap gap-2">
+        <a href="/organization/export" class="btn btn-primary btn-sm">Download the export</a>
+        <form method="post" action="/organization/delete/cancel">
+          {{ csrf_field | safe }}
+          <button class="btn btn-outline-secondary btn-sm">Keep the workspace</button>
+        </form>
+      </div>
+      {% else %}
+      <p class="small text-muted mb-0">An Owner closed it. Ask them if you think this is a mistake.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

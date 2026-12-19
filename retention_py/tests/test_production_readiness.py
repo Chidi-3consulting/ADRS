@@ -25,7 +25,7 @@ def test_ropa_graceful_redirect(client, db):
         "email": "dpo@acmeglobal.com",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     })
     confirm_email(db, "dpo@acmeglobal.com")
     client.post("/login", data={
@@ -47,7 +47,7 @@ def test_processor_retention_tracking(client, db):
         "email": "admin@fintechcorp.com",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     })
     confirm_email(db, "admin@fintechcorp.com")
     client.post("/login", data={
@@ -108,7 +108,7 @@ def test_reports_time_range_and_exports(client, db):
         "email": "dpo@apexhealth.org",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     })
     confirm_email(db, "dpo@apexhealth.org")
     client.post("/login", data={
@@ -151,7 +151,7 @@ def test_notifications_workflow(client, db):
         "email": "admin@nordiclogistics.com",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     })
     confirm_email(db, "admin@nordiclogistics.com")
     client.post("/login", data={
@@ -210,7 +210,7 @@ def test_solution_manual_and_scorecard_engine(client, db):
         "email": "risk@nexusbank.com",
         "password": "Xyq9$mNpL2!k",
         "password_confirm": "Xyq9$mNpL2!k",
-        "country": "NG"
+        "country": "NG", "accept_terms": "1"
     })
     confirm_email(db, "risk@nexusbank.com")
     client.post("/login", data={

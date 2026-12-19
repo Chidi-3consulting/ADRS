@@ -1,0 +1,76 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 640px;">
+  <div class="d-flex align-items-center gap-2 mb-4 animate-in">
+    <a href="/profile" class="btn btn-outline-secondary btn-sm" aria-label="Back to profile"><i class="bi bi-arrow-left"></i></a>
+    <h1 class="h3 mb-0 fw-bold text-dark">Two-factor sign-in</h1>
+  </div>
+
+  {% set err = request.query_params.get('error') %}
+  {% if request.query_params.get('required') and not user.twofa_enabled %}
+  <div class="alert alert-warning" role="alert">
+    Owners and Administrators must use two-factor sign-in. Set it up below to continue.
+  </div>
+  {% endif %}
+  {% if err == 'code' %}
+  <div class="alert alert-danger" role="alert">That code did not match. Check the time on your phone and try again.</div>
+  {% elif err == 'required' %}
+  <div class="alert alert-danger" role="alert">Your role requires two-factor sign-in, so it cannot be turned off.</div>
+  {% endif %}
+  {% if request.query_params.get('disabled') %}
+  <div class="alert alert-info" role="alert">Two-factor sign-in is off.</div>
+  {% endif %}
+
+  <div class="card shadow-sm border-0 rounded-4 bg-white">
+    <div class="card-body p-4">
+    {% if new_recovery %}
+      <div class="alert alert-success mb-3" role="status">
+        <strong>Two-factor sign-in is on.</strong> Save these recovery codes somewhere safe. Each works once, if you
+        lose your phone. They are shown only now.
+        <pre class="mt-2 mb-0 font-monospace bg-light p-2 text-dark">{{ new_recovery | join('\n') }}</pre>
+      </div>
+      <a href="/dashboard" class="btn btn-primary w-100 fw-bold">I have saved them</a>
+
+    {% elif user.twofa_enabled %}
+      <p class="text-success fw-semibold mb-3">Two-factor sign-in is on for your account.</p>
+      {% if required %}
+      <p class="text-muted small mb-0">Your role requires it, so it stays on.</p>
+      {% else %}
+      <form method="post" action="/profile/2fa/disable">
+        {{ csrf_field | safe }}
+        <div class="mb-3" style="max-width: 280px;">
+          <label class="form-label small fw-semibold" for="disable-code">Code from your app, or a recovery code</label>
+          <input id="disable-code" name="code" class="form-control form-control-sm font-monospace" autocomplete="one-time-code" required>
+        </div>
+        <button class="btn btn-outline-danger btn-sm fw-bold">Turn off two-factor sign-in</button>
+      </form>
+      {% endif %}
+
+    {% else %}
+      <p class="text-muted small">Scan this code with Microsoft Authenticator, Google Authenticator or Authy, then
+        enter the 6-digit code the app shows.</p>
+      <div class="text-center mb-3"><canvas id="qr" aria-label="QR code for your authenticator app"></canvas></div>
+      <p class="small text-muted text-center">Can't scan it? Enter this key:
+        <code id="setup-secret" class="font-monospace text-primary fw-bold">{{ setup_secret }}</code></p>
+      <form method="post" action="/profile/2fa/enable">
+        {{ csrf_field | safe }}
+        <div class="mb-3 mx-auto" style="max-width: 240px;">
+          <label class="form-label small fw-semibold" for="enable-code">Verification code</label>
+          <input id="enable-code" name="code" class="form-control text-center font-monospace" placeholder="123456"
+                 inputmode="numeric" autocomplete="one-time-code" required>
+        </div>
+        <button class="btn btn-primary w-100 fw-bold btn-sm">Turn on two-factor sign-in</button>
+      </form>
+      <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js" integrity="sha384-HGmnkDZJy7mRkoARekrrj0VjEFSh9a0Z8qxGri/kTTAJkgR8hqD1lHsYSh3JdzRi" crossorigin="anonymous"></script>
+      <script nonce="{{ csp_nonce }}">
+        window.addEventListener('DOMContentLoaded', () => {
+          if (typeof QRCode !== 'undefined') {
+            QRCode.toCanvas(document.getElementById('qr'), {{ totp_uri | tojson }}, { width: 200 });
+          }
+        });
+      </script>
+    {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

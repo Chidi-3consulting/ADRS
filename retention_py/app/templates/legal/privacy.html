@@ -1,0 +1,58 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>This notice explains how {{ legal.COMPANY }} uses personal data about the people who use SafeData and visit this
+website. It does not cover the data customers put into their workspaces: for that, each customer is the controller
+and we act on its instructions under the <a href="/legal/dpa">Data Processing Agreement</a>.</p>
+
+<h2 class="h5 fw-bold mt-4">1. Who we are</h2>
+<p>{{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}, is the controller of the data described here. Contact our data
+protection officer at <a href="mailto:{{ legal.PRIVACY_EMAIL }}">{{ legal.PRIVACY_EMAIL }}</a>.</p>
+
+<h2 class="h5 fw-bold mt-4">2. What we collect and why</h2>
+<div class="table-responsive">
+<table class="table table-sm small">
+  <thead><tr><th>Data</th><th>Purpose</th><th>Legal basis</th></tr></thead>
+  <tbody>
+    <tr><td>Name, work email, organisation, country, password (stored only as a hash)</td>
+        <td>Create and run your account</td><td>Contract</td></tr>
+    <tr><td>Two-factor and single sign-on identifiers</td><td>Secure sign-in</td><td>Contract; legitimate interest in security</td></tr>
+    <tr><td>IP address, browser, sign-in times, actions in the audit log</td>
+        <td>Security, fraud prevention, an audit trail customers rely on</td><td>Legitimate interest; legal obligation</td></tr>
+    <tr><td>Billing contact and payment status (card details stay with our payment provider)</td>
+        <td>Charge for subscriptions, keep accounts</td><td>Contract; legal obligation</td></tr>
+    <tr><td>Messages you send to support</td><td>Answer you</td><td>Legitimate interest</td></tr>
+  </tbody>
+</table>
+</div>
+<p>We do not sell personal data, use it for advertising, or use analytics or tracking cookies.</p>
+
+<h2 class="h5 fw-bold mt-4">3. Who receives it</h2>
+<p>Only the service providers on our <a href="/legal/subprocessors">subprocessor list</a>, bound by contracts that
+protect the data, and authorities where the law requires it.</p>
+
+<h2 class="h5 fw-bold mt-4">4. Where it is kept</h2>
+<p>SafeData runs in the European Union (Frankfurt, Germany). Where data moves between countries, including between
+Nigeria and the EU, we rely on adequacy decisions or standard contractual clauses, as the Nigeria Data Protection
+Act 2023 and the GDPR require.</p>
+
+<h2 class="h5 fw-bold mt-4">5. How long we keep it</h2>
+<ul>
+  <li>Account data: while the account exists, then deleted within 30 days of deletion (backups within a further 30).</li>
+  <li>Sign-in and security logs: up to 12 months.</li>
+  <li>Audit log entries: as long as the customer's workspace exists, because customers rely on it as evidence.</li>
+  <li>Billing records: as long as tax and accounting law requires (generally 6 years).</li>
+</ul>
+
+<h2 class="h5 fw-bold mt-4">6. Your rights</h2>
+<p>You may ask to access, correct, delete, restrict or port your data, object to processing based on legitimate
+interest, and withdraw consent where we rely on it. Write to <a href="mailto:{{ legal.PRIVACY_EMAIL }}">{{ legal.PRIVACY_EMAIL }}</a>;
+we answer within 30 days. If your workspace's administrator manages your account, we may pass the request to them.</p>
+<p>You may complain to the Nigeria Data Protection Commission, or to the data protection authority where you live
+or work.</p>
+
+<h2 class="h5 fw-bold mt-4">7. Security</h2>
+<p>See the <a href="/security">Security</a> page for how we protect data.</p>
+
+<h2 class="h5 fw-bold mt-4">8. Changes</h2>
+<p>We will post changes here with a new version date and tell account holders of material changes by email.</p>
+{% endblock %}

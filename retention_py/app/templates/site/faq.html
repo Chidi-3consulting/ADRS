@@ -1,0 +1,39 @@
+{% extends "site/_page.html" %}
+{% block page %}
+{% set qa = [
+  ("What does SafeData do?",
+   "It tracks your records by reference (an ID such as a customer or employee number, not the data itself) and the dates that start each retention clock: when the data was collected, when someone withdrew consent, or when an account was closed or a relationship ended. It works out when each record is due for deletion under your retention policy and the law of your country, warns the right people in advance (a year, six months, a month and so on), records the disposal decision, and keeps a signed audit trail you can show a regulator."),
+  ("Who is it for?",
+   "Data protection officers, compliance and IT teams in organisations of any size, including groups with several companies in different countries: each company gets its own retention rules, and people can be given access to one company or one department."),
+  ("How do I start?",
+   "Start a 14-day free trial with your work email. You confirm your address, then add your categories of data (SafeData suggests a starting set for your country), invite colleagues, and add records by hand, by spreadsheet import or through the API."),
+  ("Does SafeData delete our data in our other systems?",
+   "No. SafeData tells you what is due and records the decision. Disposal in your own systems is done by your team, or by your systems through the API and webhooks, and confirmed back to SafeData so the audit trail is complete."),
+  ("Where is our data stored?",
+   "In the European Union (Frankfurt, Germany), encrypted in transit and in backups. See the Subprocessors and Security pages."),
+  ("Can we sign in with Microsoft or Google?",
+   "Yes. An Owner can register your Microsoft Entra tenant and require single sign-on for everyone except Owners, who keep a password so an outage cannot lock you out."),
+  ("What happens if we stop paying?",
+   "The workspace becomes read-only. You can still sign in, read and export everything. Paying again restores full access. Nothing is deleted unless an Owner asks, or after 12 months read-only and a warning."),
+  ("Can we get all our data out?",
+   "Yes, at any time: records, categories, the record of processing activities and the audit log export as CSV, and an Owner can download the whole workspace."),
+  ("Is there an API?",
+   "Yes. Administrators create API keys with limited permissions; records can be sent in, consent and relationship events update the retention clock, and disposal confirmations come back."),
+  ("Who do I contact?",
+   "Email " ~ legal.SUPPORT_EMAIL ~ ". Security reports go to " ~ legal.SECURITY_EMAIL ~ "."),
+] %}
+<div class="accordion" id="faq">
+  {% for q, a in qa %}
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button {{ '' if loop.first else 'collapsed' }}" type="button" data-bs-toggle="collapse"
+              data-bs-target="#faq{{ loop.index }}" aria-expanded="{{ 'true' if loop.first else 'false' }}"
+              aria-controls="faq{{ loop.index }}">{{ q }}</button>
+    </h2>
+    <div id="faq{{ loop.index }}" class="accordion-collapse collapse {{ 'show' if loop.first else '' }}" data-bs-parent="#faq">
+      <div class="accordion-body">{{ a }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

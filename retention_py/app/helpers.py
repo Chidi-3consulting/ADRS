@@ -212,13 +212,8 @@ SafeData_SUPPORTED_COUNTRIES = {
     'VE': 'Venezuela', 'VN': 'Vietnam', 'YE': 'Yemen',
 }
 
-# Pricing Catalog (Base USD)
-PRICING_PLANS = {
-    'monthly': {'amount_cents': 4000, 'label': '$40', 'interval': 'month'},
-    'yearly': {'amount_cents': 39900, 'label': '$399', 'interval': 'year', 'savings': 'Save $81'},
-}
-
-# Supported Global Jurisdictions & Currency Rates (Relative to 1 USD)
+# Reference rates against 1 USD, used only for the approximate local price shown beside the
+# US-dollar price (app/core/pricing.py). Reviewed with the price list.
 CURRENCY_DATA = {
     'USD': {'code': 'USD', 'symbol': '$', 'rate': 1.0, 'name': 'US Dollar'},
     'NGN': {'code': 'NGN', 'symbol': '₦', 'rate': 1500.0, 'name': 'Nigerian Naira'},
@@ -331,51 +326,6 @@ def get_visitor_country(request) -> str:
     except Exception:
         pass
     return "US"
-
-def get_localized_pricing(country_code: str) -> dict:
-    """
-    Returns dual pricing dictionary (base USD + localized visitor currency).
-    Core Plan: $40/mo, $399/yr.
-    """
-    curr = detect_visitor_currency(country_code)
-    rate = curr.get("rate", 1.0)
-    symbol = curr.get("symbol", "$")
-    code = curr.get("code", "USD")
-    country_upper = (country_code or 'US').upper()
-
-    monthly_usd = 40
-    yearly_usd = 399
-
-    monthly_local = int(round(monthly_usd * rate))
-    yearly_local = int(round(yearly_usd * rate))
-    savings_usd = 81
-    savings_local = int(round(savings_usd * rate))
-
-    return {
-        "country_code": country_upper,
-        "country_name": SafeData_SUPPORTED_COUNTRIES.get(country_upper, country_upper),
-        "currency_code": code,
-        "currency_symbol": symbol,
-        "currency_name": curr.get("name", "US Dollar"),
-        "exchange_rate": rate,
-        "is_usd": code == "USD",
-        "monthly": {
-            "amount_usd": monthly_usd,
-            "amount_local": monthly_local,
-            "display_usd": f"${monthly_usd}",
-            "display_local": f"{symbol}{monthly_local:,}",
-            "full_display": f"${monthly_usd}/mo" if code == "USD" else f"${monthly_usd}/mo ({symbol}{monthly_local:,}/mo)"
-        },
-        "yearly": {
-            "amount_usd": yearly_usd,
-            "amount_local": yearly_local,
-            "display_usd": f"${yearly_usd}",
-            "display_local": f"{symbol}{yearly_local:,}",
-            "full_display": f"${yearly_usd}/yr" if code == "USD" else f"${yearly_usd}/yr ({symbol}{yearly_local:,}/yr)",
-            "savings_usd": f"Save ${savings_usd}",
-            "savings_local": f"Save {symbol}{savings_local:,}"
-        }
-    }
 
 def get_framework_badge(framework: str) -> str:
     f = framework.strip().upper()

@@ -1,0 +1,35 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 760px;">
+  <h1 class="h3 fw-bold mb-1">Export or close</h1>
+  <p class="text-muted small mb-4">{{ org.name }}</p>
+
+  <div class="card shadow-sm border-0 rounded-4 bg-white mb-4">
+    <div class="card-body p-4">
+      <h2 class="h6 fw-bold">Download everything</h2>
+      <p class="small text-muted">One zip file with every record, category, register entry, notice, audit log entry and
+        evidence file of this group, and who has access. Passwords and keys are left out. You can do this at any time,
+        including after the subscription ends.</p>
+      <a href="/organization/export" class="btn btn-primary btn-sm">Download the export</a>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0 rounded-4 bg-white border-danger">
+    <div class="card-body p-4">
+      <h2 class="h6 fw-bold text-danger">Close this workspace</h2>
+      <p class="small text-muted">Everyone loses access at once. The workspace and all its data are deleted
+        {{ grace_days }} days later; until then an Owner can change their mind. Backups that contain it expire within a
+        further 30 days. Download the export first.</p>
+      {% if request.query_params.get('error') == 'name' %}
+      <div class="alert alert-danger small" role="alert">The name did not match.</div>
+      {% endif %}
+      <form method="post" action="/organization/delete">
+        {{ csrf_field | safe }}
+        <label class="form-label small fw-semibold" for="confirm-name">Type <strong>{{ org.name }}</strong> to confirm</label>
+        <input id="confirm-name" name="confirm_name" class="form-control form-control-sm mb-3" autocomplete="off" required>
+        <button class="btn btn-danger btn-sm">Close and delete in {{ grace_days }} days</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -16,7 +16,7 @@ def test_connected_systems_and_api_keys(client, db):
         "email": "admin@apicorp.com",
         "password": "ApiCorpPassword123!",
         "password_confirm": "ApiCorpPassword123!",
-        "country": "US"
+        "country": "US", "accept_terms": "1"
     }, follow_redirects=True)
 
     org = db.query(Organization).filter(Organization.primary_domain == "apicorp.com").first()
@@ -47,7 +47,7 @@ def test_recalculations_approval_flow(client, db):
         "email": "dpo@recalc.io",
         "password": "RecalcPassword123!",
         "password_confirm": "RecalcPassword123!",
-        "country": "GB"
+        "country": "GB", "accept_terms": "1"
     }, follow_redirects=True)
 
     org = db.query(Organization).filter(Organization.primary_domain == "recalc.io").first()
