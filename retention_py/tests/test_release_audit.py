@@ -504,3 +504,37 @@ def test_verification_covers_the_newest_entries_when_the_ledger_is_long(db):
     last.action = "tampered"
     db.commit()
     assert verify_audit_chain(db, limit=3)["ok"] is False  # the oldest-5000 rule would have missed this
+
+
+def test_invitations_are_limited_per_address_and_per_group(client, db, monkeypatch):
+    from app.routes import team
+    sent = []
+    monkeypatch.setattr(team, "send_system_email", lambda *a: sent.append(1) or True)
+    _user(db)
+    _login(client, "admin@t.local")
+    for _ in range(5):
+        r = client.post("/users/invite", data={"name": "Same Person", "email": "same@t.local",
+                                               "role": "privacy_officer"}, follow_redirects=False)
+    assert len(sent) == 3 and "too_many_invites" in r.headers["location"]
+    monkeypatch.setattr(team, "INVITES_PER_GROUP_PER_HOUR", 4)
+    r = client.post("/users/invite", data={"name": "Other Person", "email": "other@t.local",
+                                           "role": "privacy_officer"}, follow_redirects=False)
+    assert "invited=1" in r.headers["location"] and len(sent) == 4
+    r = client.post("/users/invite", data={"name": "Third Person", "email": "third@t.local",
+                                           "role": "privacy_officer"}, follow_redirects=False)
+    assert "too_many_invites" in r.headers["location"] and len(sent) == 4
+
+
+def test_api_docs_and_the_api_description_are_off_in_production(client):
+    from main import api_doc_urls
+    assert api_doc_urls(True) == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    assert api_doc_urls(False)["openapi_url"] == "/openapi.json"
+    assert client.get("/openapi.json").status_code == 200  # tests run outside production
+
+
+def test_no_set_up_script_holds_a_password_or_prints_two_step_secrets():
+    # The old create_free_lifetime_org.py did both. The CLI replaces it: create-platform-owner
+    # takes the password from SAFEDATA_ADMIN_PASSWORD or a prompt, and set-billing-mode makes
+    # an organisation internal or complimentary.
+    repo = os.path.dirname(ROOT)
+    assert not os.path.exists(os.path.join(repo, "scripts", "create_free_lifetime_org.py"))

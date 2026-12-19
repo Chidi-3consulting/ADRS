@@ -1,8 +1,8 @@
 """Automatic group and scope filtering for every ORM query on a signed-in request.
 
 ``tenant_context`` (app/core/context.py) puts the signed-in group and scopes into
-``db.info``; from then on every SELECT through that database session is limited to the group,
-and the governed tables to the person's entities and units. Background jobs, the platform
+``db.info``; from then on every SELECT, and every bulk UPDATE or DELETE, through that database
+session is limited to the group, and the governed tables to the person's entities and units. Background jobs, the platform
 console and sign-in never set it, so they are unaffected. A deliberate cross-group query says
 so with ``.execution_options(skip_tenant_filter=True)``."""
 
@@ -42,7 +42,12 @@ def clear(db) -> None:
 
 @event.listens_for(Session, "do_orm_execute")
 def _apply_tenant_filter(state):
-    if not state.is_select or state.execution_options.get("skip_tenant_filter"):
+    # Bulk UPDATE and DELETE (query.update(), query.delete(), session.execute(update(...)))
+    # are limited exactly like SELECT, so a signed-in request can never change or remove
+    # another group's rows by a statement that forgot its organization_id filter.
+    if not (state.is_select or state.is_update or state.is_delete):
+        return
+    if state.execution_options.get("skip_tenant_filter"):
         return
     org_id = state.session.info.get("tenant_org_id")
     if org_id is None:
