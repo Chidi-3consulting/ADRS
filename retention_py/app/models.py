@@ -623,6 +623,29 @@ class BackupLog(Base):
     message = Column(Text, nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
 
+class EmailOutbox(Base):
+    """Mail waiting to go out. A page adds the message here and returns at once; a
+    background thread sends it straight away, and the worker retries what failed. The
+    body (which can hold a sign-in or reset link) is cleared once the message is sent
+    or given up on."""
+
+    __tablename__ = "email_outbox"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    to_email = Column(String(320), nullable=False)
+    subject = Column(String(500), nullable=False)
+    html_body = Column(Text, nullable=False)
+    status = Column(Enum("pending", "sent", "failed", name="email_outbox_status"), nullable=False,
+                    default="pending")
+    attempts = Column(Integer, nullable=False, default=0)
+    last_error = Column(String(500), nullable=True)
+    next_attempt_at = Column(DateTime, nullable=False, default=func.now())
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+    sent_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (Index("ix_email_outbox_due", "status", "next_attempt_at"),)
+
+
 class LoginAttempt(Base):
     __tablename__ = "login_attempts"
 

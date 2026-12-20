@@ -1264,17 +1264,10 @@ def send_system_email(db: Session, to_email: str, subject: str, html_body: str) 
 
     In local/dev mode (SMTP_HOST not set), emails are printed to the console log.
     """
-    import smtplib
-    import os
     # No line breaks in header values (stops header injection through names or references).
     subject = " ".join(str(subject).split())
     to_email = "".join(str(to_email).split())
-    from email.mime.text import MIMEText
-    from email.mime.multipart import MIMEMultipart
-    from app.config import (
-        SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
-        SMTP_FROM_EMAIL, SMTP_FROM_NAME, SMTP_SECURE, SMTP_REPLY_TO, LOG_PATH
-    )
+    from app.config import SMTP_HOST, SMTP_REPLY_TO
 
     # ── Dev / local fallback: log to console when SMTP is not configured ──
     if not SMTP_HOST:
@@ -1289,40 +1282,161 @@ def send_system_email(db: Session, to_email: str, subject: str, html_body: str) 
         print("--------------------------------------------------------------")
         return True
 
+    # Production: the message goes into the outbox and a background thread sends it, so no
+    # page waits on the mail server; the worker retries anything that failed.
+    return enqueue_email(to_email, subject, html_body)
+
+
+EMAIL_MAX_ATTEMPTS = 5
+# Minutes to wait before the next try, after the 1st, 2nd, 3rd and 4th failed attempt.
+EMAIL_RETRY_MINUTES = (5, 15, 60, 240)
+# A queued message the sending thread has not finished with is picked up by the worker after this.
+EMAIL_THREAD_GRACE_MINUTES = 2
+# Sent and failed rows (their bodies already cleared) are deleted after this many days.
+EMAIL_OUTBOX_KEEP_DAYS = 30
+
+
+def _smtp_send(to_email: str, subject: str, html_body: str) -> None:
+    """Hand one message to the configured mail server; raises when it is not accepted."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    from app.config import (
+        SMTP_FROM_EMAIL, SMTP_FROM_NAME, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_REPLY_TO, SMTP_SECURE, SMTP_USER,
+    )
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = f"{SMTP_FROM_NAME} <{SMTP_FROM_EMAIL}>"
+    msg["To"] = to_email
+    # Reply-To lets clients reply to support@ without exposing noreply@
+    if SMTP_REPLY_TO:
+        msg["Reply-To"] = SMTP_REPLY_TO
+    msg.attach(MIMEText(html_body, "html"))
+
+    if SMTP_SECURE == "ssl":
+        server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10)
+    else:
+        server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10)
+        if SMTP_SECURE == "tls":
+            server.starttls()
     try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"]    = f"{SMTP_FROM_NAME} <{SMTP_FROM_EMAIL}>"
-        msg["To"]      = to_email
-        # Reply-To lets clients reply to support@ without exposing noreply@
-        if SMTP_REPLY_TO:
-            msg["Reply-To"] = SMTP_REPLY_TO
-        msg.attach(MIMEText(html_body, "html"))
-
-        if SMTP_SECURE == "ssl":
-            server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10)
-        else:
-            server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10)
-            if SMTP_SECURE == "tls":
-                server.starttls()
-
         if SMTP_USER and SMTP_PASS:
             server.login(SMTP_USER, SMTP_PASS)
-
         server.sendmail(SMTP_FROM_EMAIL, to_email, msg.as_string())
-        server.quit()
-        return True
-
-    except Exception as e:
-        print(f"[send_system_email] delivery failed → {e}")
-        log_file = os.path.join(LOG_PATH, "mail_errors.log")
+    finally:
         try:
-            from datetime import datetime
-            with open(log_file, "a") as f:
-                f.write(f"[{datetime.now().isoformat()}] to={to_email} err={e}\n")
+            server.quit()
         except Exception:
             pass
+
+
+def enqueue_email(to_email: str, subject: str, html_body: str) -> bool:
+    """Store the message in the outbox (its own transaction) and start sending it."""
+    import logging
+    from datetime import timedelta
+
+    from app.core.clock import utcnow
+    from app.database import SessionLocal
+    from app.models import EmailOutbox
+
+    s = SessionLocal()
+    try:
+        row = EmailOutbox(to_email=to_email[:320], subject=subject[:500], html_body=html_body, status="pending",
+                          attempts=0, next_attempt_at=utcnow() + timedelta(minutes=EMAIL_THREAD_GRACE_MINUTES))
+        s.add(row)
+        s.commit()
+        row_id = row.id
+    except Exception:
+        s.rollback()
+        logging.getLogger("safedata.mail").exception("could not queue an email")
         return False
+    finally:
+        s.close()
+    start_email_delivery(row_id)
+    return True
+
+
+def start_email_delivery(row_id: int) -> None:
+    """Send one queued message on a background thread (tests replace this)."""
+    import threading
+
+    threading.Thread(target=deliver_outbox_message, args=(row_id,), name=f"email-{row_id}", daemon=True).start()
+
+
+def deliver_outbox_message(row_id: int, session=None) -> bool:
+    """Try to send one queued message. True when it went out. A failure schedules the next
+    try; after EMAIL_MAX_ATTEMPTS the message is marked failed. Either way, once a message
+    is finished its body is cleared."""
+    import os
+    from datetime import timedelta
+
+    from app.config import LOG_PATH
+    from app.core.clock import utcnow
+    from app.database import SessionLocal
+    from app.models import EmailOutbox
+
+    own = session is None
+    s = session or SessionLocal()
+    try:
+        row = s.get(EmailOutbox, row_id)
+        if row is None or row.status != "pending":
+            return False
+        try:
+            _smtp_send(row.to_email, row.subject, row.html_body)
+        except Exception as e:
+            row.attempts += 1
+            row.last_error = f"{type(e).__name__}: {e}"[:500]
+            if row.attempts >= EMAIL_MAX_ATTEMPTS:
+                row.status = "failed"
+                row.html_body = ""
+            else:
+                wait = EMAIL_RETRY_MINUTES[min(row.attempts, len(EMAIL_RETRY_MINUTES)) - 1]
+                row.next_attempt_at = utcnow() + timedelta(minutes=wait)
+            s.commit()
+            try:
+                with open(os.path.join(LOG_PATH, "mail_errors.log"), "a") as f:
+                    f.write(f"[{utcnow().isoformat()}] outbox={row_id} attempt={row.attempts} err={row.last_error}\n")
+            except Exception:
+                pass
+            return False
+        row.attempts += 1
+        row.status = "sent"
+        row.sent_at = utcnow()
+        row.html_body = ""
+        row.last_error = None
+        s.commit()
+        return True
+    finally:
+        if own:
+            s.close()
+
+
+def deliver_due_emails(db: Session, limit: int = 50) -> dict:
+    """Worker job: send queued messages whose time has come, and delete old finished rows."""
+    from datetime import timedelta
+
+    from app.core.clock import utcnow
+    from app.models import EmailOutbox
+
+    now = utcnow()
+    due = [
+        r.id
+        for r in db.query(EmailOutbox.id)
+        .filter(EmailOutbox.status == "pending", EmailOutbox.next_attempt_at <= now)
+        .order_by(EmailOutbox.id)
+        .limit(limit)
+    ]
+    sent = sum(1 for row_id in due if deliver_outbox_message(row_id, db))
+    purged = (
+        db.query(EmailOutbox)
+        .filter(EmailOutbox.status.in_(("sent", "failed")),
+                EmailOutbox.created_at < now - timedelta(days=EMAIL_OUTBOX_KEEP_DAYS))
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return {"due": len(due), "sent": sent, "not_sent": len(due) - sent, "purged": purged}
 
 
 
