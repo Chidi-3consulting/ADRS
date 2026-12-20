@@ -23,6 +23,7 @@
     {% if err == 'already_member' %}That person is already in this group. Add a role to them in the list below instead.
     {% elif err == 'last_owner' %}A group always needs at least one Owner. Make someone else an Owner first.
     {% elif err == 'invalid_scope' %}Choose where the role applies: the whole group, one of your companies or one of your departments. An Owner always covers the whole group.
+    {% elif err == 'too_many_invites' %}That is a lot of invitations in a short time. Wait an hour, or a day for the same address, then try again.
     {% elif err == 'invalid_date' %}The last day of access must be today or a later date.
     {% else %}Check the name, email address and role, then try again.{% endif %}
     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
