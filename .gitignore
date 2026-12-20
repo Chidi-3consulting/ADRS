@@ -34,3 +34,8 @@ audit-*.png
 .env
 .migrate.lock
 /dist/
+
+# Generated or personal files that never belong in the repository
+graphify-out/
+.freebuff/
+*.lnk
