@@ -98,6 +98,13 @@ def _purge_closed(db: Session) -> dict:
     return purge_closed_organizations(db)
 
 
+def _email(db: Session) -> dict:
+    """Send queued mail the page threads could not, and clear out old finished rows."""
+    from app.helpers import deliver_due_emails
+
+    return deliver_due_emails(db)
+
+
 JOBS: list[Job] = [
     Job("retention", 600, _retention),
     Job("housekeeping", 3600, _housekeeping),
@@ -107,4 +114,5 @@ JOBS: list[Job] = [
     Job("consent_retry", 900, _consent_retry),
     Job("audit_chain", 21600, _audit_chain),
     Job("purge_closed_organizations", 86400, _purge_closed),
+    Job("email", 60, _email),
 ]
