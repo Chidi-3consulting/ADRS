@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  {% include "_app_head.html" %}
+  <title>You're offline | SafeData</title>
+  <link rel="stylesheet" href="/static/css/fonts.css?v=1">
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           padding: 2.5rem 1rem; background: #F7F4EE; color: #111827;
+           font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+    main { width: 100%; max-width: 28rem; background: #fff; border-radius: 1rem; padding: 2rem;
+           box-shadow: 0 10px 30px rgba(11, 20, 38, .12); }
+    .brand { display: flex; align-items: center; gap: .6rem; font-weight: 600; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.5rem; margin: 0 0 .75rem; }
+    p { line-height: 1.55; color: #374151; margin: 0; }
+    a.button { display: inline-block; margin-top: 1.5rem; background: #0B1426; color: #fff; font-weight: 600;
+               text-decoration: none; padding: .6rem 1rem; border-radius: .5rem; }
+    a.button:focus-visible { outline: 3px solid #FF914D; outline-offset: 2px; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #0B1426; color: #F7F4EE; }
+      main { background: #111a2e; box-shadow: none; }
+      p { color: #cbd5e1; }
+      a.button { background: #FF914D; color: #0B1426; }
+    }
+  </style>
+</head>
+{# Kept on the device by the service worker, so it holds nothing about the signed-in user. #}
+<body>
+  <main>
+    <div class="brand"><img src="/static/brand/safedata-mark-dark.svg" alt="" width="28" height="28"> SafeData</div>
+    <h1>You're offline</h1>
+    <p>SafeData can't reach the server right now. Your records and audit trail are never stored on this device, so they'll show again once you're back online.</p>
+    <a class="button" href="/dashboard">Try again</a>
+  </main>
+</body>
+</html>
