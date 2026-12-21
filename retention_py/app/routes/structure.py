@@ -41,7 +41,7 @@ def _page_ctx(request: Request, db: Session, ctx: Ctx, error: str | None = None)
         "page_title": "Companies and departments",
         "active_nav": "structure",
         "user_name": session["user_name"], "user_role": session["role"], "org_name": session["org_name"],
-        "org_status": session["org_status"], "org_domain": session["org_domain"], "trial_days": 14,
+        "org_status": session["org_status"], "org_domain": session["org_domain"],
         "law_label": labels["law"], "is_platform_admin": session.get("is_platform_admin", False),
         "entities": entities,
         "units_by_entity": {e.id: [u for u in units if u.entity_id == e.id] for e in entities},

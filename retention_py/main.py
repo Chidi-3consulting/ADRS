@@ -118,9 +118,10 @@ def _patched_template_response(self, request, name, context=None, *args, **kwarg
                     days_left = max(0, int(diff // 86400) + (1 if diff % 86400 > 0 else 0))
                     context["trial_days"] = days_left
                 except Exception:
-                    context["trial_days"] = 14
+                    context["trial_days"] = None
             else:
-                context["trial_days"] = 14
+                # No end date stored: show no count rather than a made-up one.
+                context["trial_days"] = None
         else:
             context["trial_days"] = None
     else:

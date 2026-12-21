@@ -61,7 +61,6 @@ def _ctx(session, extra):
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "is_platform_admin": session.get("is_platform_admin", False),
         "action_labels": ACTION_LABELS,

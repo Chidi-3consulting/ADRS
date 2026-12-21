@@ -1833,3 +1833,18 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .topbar-subtitle { display: none; }
   .btn { white-space: normal; }
 }
+
+/* Wide tables: the last column (View, Edit) stays in reach while the rest scrolls sideways,
+   and an empty-state message stays centred in the visible part of the table. */
+.table-responsive { container-type: inline-size; }
+.table-sticky-actions > :is(thead, tbody) > tr > :last-child {
+  position: sticky;
+  right: 0;
+  background-color: var(--bs-table-bg, var(--sd-surface, #fff));
+  box-shadow: -1px 0 0 var(--bs-border-color, rgba(0, 0, 0, .08));
+}
+.table-sticky-actions > tbody > tr > td[colspan]:last-child { position: static; box-shadow: none; }
+.table-responsive td[colspan] > .empty-state { position: sticky; left: 0; width: 100cqw; }
+
+/* Checklist and month tiles: short labels never break mid-word on a phone */
+.chart-bar-label { white-space: nowrap; }

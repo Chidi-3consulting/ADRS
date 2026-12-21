@@ -215,7 +215,6 @@ def list_records(
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "kpi": kpi_query,
         "categories": categories,
@@ -377,7 +376,6 @@ def view_record_details(id: int, request: Request, db: Session = Depends(get_db)
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "record": record,
         "creator_name": creator_name,
@@ -413,7 +411,6 @@ def edit_record_form(id: int, request: Request, db: Session = Depends(get_db), c
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "record": record
     })
@@ -937,7 +934,6 @@ def list_attachments(request: Request, db: Session = Depends(get_db), ctx: Ctx =
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "attachments": attachments
     })

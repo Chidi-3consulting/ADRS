@@ -31,7 +31,7 @@
               </div>
             </div>
             {% if not step.completed and step.link %}
-              <a href="{{ step.link }}" class="btn btn-primary btn-sm px-3">Complete &rarr;</a>
+              <a href="{{ step.link }}" class="btn btn-primary btn-sm px-3 text-nowrap flex-shrink-0">Start</a>
             {% endif %}
           </div>
         {% endfor %}
@@ -110,12 +110,26 @@
           <h2 class="h5 fw-bold text-dark mb-0">Compliance scorecard</h2>
           <span class="small text-muted">Four areas, scored from your records</span>
         </div>
+        {% if scorecard.scored %}
         <span class="badge bg-{{ 'success' if scorecard.grade == 'A' else ('primary' if scorecard.grade == 'B' else ('warning text-dark' if scorecard.grade == 'C' else 'danger')) }} fs-6 px-3 py-1 rounded-pill">
           Grade {{ scorecard.grade }}
         </span>
+        {% endif %}
       </div>
 
       <div class="card-body p-4">
+        {% if not scorecard.scored %}
+        {# No records yet: every area would read 100% by default, so no score is shown. #}
+        <div class="text-center py-4 px-2">
+          <i class="bi bi-clipboard-data fs-1 text-muted" aria-hidden="true"></i>
+          <div class="fw-bold text-dark mt-2">Not scored yet</div>
+          <p class="small text-muted mt-1 mb-3">Your score comes from the records you hold. Add your first records and it will show here.</p>
+          <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="/records" class="btn btn-primary btn-sm">Add a record</a>
+            <a href="/import" class="btn btn-outline-secondary btn-sm">Import a CSV</a>
+          </div>
+        </div>
+        {% else %}
         <!-- Radial Gauge & Overall Score -->
         <div class="d-flex align-items-center justify-content-center gap-4 py-3 bg-light-subtle rounded-4 mb-4 p-3">
           <div class="position-relative d-flex align-items-center justify-content-center" style="width: 120px; height: 120px;">
@@ -130,7 +144,7 @@
           <div>
             <div class="fw-bold text-dark fs-6">{{ scorecard.status_label }}</div>
             <div class="small text-muted mt-1">Law: <strong>{{ law_label }}</strong></div>
-            <div class="small text-muted">Audited: {{ scorecard.audit_date }}</div>
+            <div class="small text-muted">As of {{ scorecard.audit_date }}</div>
           </div>
         </div>
 
@@ -185,13 +199,14 @@
         <!-- Recommendations Callout -->
         {% if scorecard.recommendations %}
           <div class="p-3 bg-light rounded-3 border">
-            <div class="small fw-bold text-dark mb-2">Actionable improvement:</div>
+            <div class="small fw-bold text-dark mb-2">What to do next</div>
             <ul class="small text-muted mb-0 ps-3">
               {% for rec in scorecard.recommendations %}
                 <li>{{ rec }}</li>
               {% endfor %}
             </ul>
           </div>
+        {% endif %}
         {% endif %}
       </div>
     </div>
@@ -263,7 +278,7 @@
       <div class="card-body p-4 pt-2">
         <div class="row g-2 text-center">
           {% for m in disposal_chart %}
-            <div class="col">
+            <div class="col-4 col-sm-2">
               <div class="chart-bar-cell">
                 <div class="chart-bar-value">{{ m.count }}</div>
                 <div class="chart-bar-label">{{ m.label }}</div>

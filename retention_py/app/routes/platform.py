@@ -48,7 +48,6 @@ def view_platform_dashboard(request: Request, db: Session = Depends(get_db), ses
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "metrics": metrics
     }
@@ -87,7 +86,6 @@ def view_platform_organizations(request: Request, db: Session = Depends(get_db),
         "org_name": session["org_name"],
         "org_status": session["org_status"],
         "org_domain": session["org_domain"],
-        "trial_days": 14,
         "law_label": labels["law"],
         "orgs": enriched_orgs
     }
