@@ -1456,7 +1456,18 @@ def compliance_scorecard_details(db: Session, org_id: int) -> dict:
         grade_label = "Urgent Action Required"
         grade_badge = "bg-danger"
 
+    # A company that holds no records yet has nothing to score: the pillars above would read
+    # 100% by default, so the pages show "Not scored yet" instead of an unearned Grade A.
+    records_held = db.query(func.count(DR.id)).filter(
+        DR.organization_id == org_id, DR.deleted_at == None,  # noqa: E711
+    ).scalar() or 0
+    scored = records_held > 0
+    if not scored:
+        grade, grade_label, grade_badge = "-", "Not scored yet", "bg-secondary"
+
     recommendations = []
+    if not scored:
+        recommendations.append("Add your first records (one at a time or by CSV import) to get a score.")
     if policy_coverage < 100:
         recommendations.append("Assign retention categories to all unassigned records to achieve 100% Policy Coverage.")
     if overdue_count > 0:
@@ -1466,9 +1477,10 @@ def compliance_scorecard_details(db: Session, org_id: int) -> dict:
     if safeguards_score < 100 and dual_approval_cats == 0:
         recommendations.append("Enable Dual-Signature safeguards on sensitive policy categories.")
     if not recommendations:
-        recommendations.append("All governance pillars are in optimal standing. Maintain continuous audit readiness.")
+        recommendations.append("All four areas are in good standing. Keep reviewing records as their dates come up.")
 
     return {
+        "scored": scored,
         "overall_score": overall,
         "grade": grade,
         "grade_label": grade_label,
