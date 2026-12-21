@@ -1,0 +1,24 @@
+{% extends "site/_page.html" %}
+{% block page %}
+{% set dot = {'operational': 'bg-success', 'down': 'bg-danger'} %}
+<div class="d-flex align-items-center gap-3 p-3 border rounded-3 mb-3" role="status">
+  <span class="rounded-circle flex-shrink-0 {{ dot[status.status] }}" style="width:12px;height:12px" aria-hidden="true"></span>
+  <p class="mb-0 fw-semibold">{{ status.summary }}</p>
+</div>
+<ul class="list-group mb-2">
+  {% for c in status.components %}
+  <li class="list-group-item d-flex flex-column flex-sm-row justify-content-between gap-2 py-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">{{ c.name }}</h2>
+      {% if c.note %}<p class="small text-muted mb-0 mt-1">{{ c.note }}</p>{% endif %}
+    </div>
+    <span class="d-inline-flex align-items-center gap-2 small text-nowrap"><span class="rounded-circle {{ dot[c.state] }}" style="width:10px;height:10px" aria-hidden="true"></span>{{ c.label }}</span>
+  </li>
+  {% endfor %}
+</ul>
+<p class="small text-muted">Checked {{ checked }}. Each part is checked when this page is opened, at most every {{ check_seconds }} seconds.</p>
+<h2 class="h6 fw-bold mt-4">If this page does not open</h2>
+<p class="small">This page runs on SafeData itself, so when SafeData is down this page is down too. Write to <a href="mailto:{{ legal.SUPPORT_EMAIL }}">{{ legal.SUPPORT_EMAIL }}</a> and we will tell you what is happening.</p>
+<h2 class="h6 fw-bold mt-4">For your monitoring</h2>
+<p class="small mb-0">Your systems can watch <code>{{ app_url }}/status.json</code>. It answers 200 while every part works, and 503 when a part is not working.</p>
+{% endblock %}

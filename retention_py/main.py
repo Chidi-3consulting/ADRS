@@ -80,7 +80,8 @@ def _patched_template_response(self, request, name, context=None, *args, **kwarg
     context.setdefault("can", _template_can(request, session))
     from app.core.oidc import enabled_providers
     context.setdefault("sso_providers", [(p.name, p.label) for p in enabled_providers()])
-    context.setdefault("status_page_url", os.environ.get("STATUS_PAGE_URL", "").strip())
+    # /status (app/routes/status.py) unless STATUS_PAGE_URL names an outside status page
+    context.setdefault("status_page_url", os.environ.get("STATUS_PAGE_URL", "").strip() or "/status")
     if session and "user_id" in session:
         context["is_platform_admin"] = session.get("is_platform_admin", False)
         context.setdefault("role_label", _role_label(session))
@@ -141,7 +142,7 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
     integrations_routes, recalculations, import_records, ropa, retention_admin, setup, structure, team, sso, twofa, site, workspace,
-    installable
+    installable, status, developers
 )
 from app.core import monitoring as _monitoring  # noqa: E402
 
@@ -202,6 +203,8 @@ from app.core import tenancy as _tenancy  # noqa: E402,F401  (registers the per-
 
 app.include_router(public.router)
 app.include_router(site.router)
+app.include_router(status.router)  # public /status and /status.json
+app.include_router(developers.router)  # public API reference
 app.include_router(installable.router)  # manifest, service worker, offline page
 app.include_router(dashboard.router)
 app.include_router(categories.router)
