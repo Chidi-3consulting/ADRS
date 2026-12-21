@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core import limits
 from app.core.context import Ctx, require, tenant_context
 from app.database import get_db
 from app.helpers import (SafeData_SUPPORTED_COUNTRIES, get_country_regulation_labels, get_framework_badge,
@@ -68,6 +69,10 @@ def add_entity(request: Request, name: str = Form(...), legal_name: str = Form("
         return templates.TemplateResponse(
             request=request, name="structure.html", status_code=422,
             context=_page_ctx(request, db, ctx, "Give the company a name and choose one of the listed countries."))
+    full = limits.refusal(db, ctx.org_id, "companies")
+    if full:
+        return templates.TemplateResponse(request=request, name="structure.html", status_code=403,
+                                          context=_page_ctx(request, db, ctx, full))
     ent = Entity(organization_id=ctx.org_id, name=name, legal_name=legal_name or None, country=country)
     db.add(ent)
     db.commit()

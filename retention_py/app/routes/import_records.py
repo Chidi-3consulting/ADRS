@@ -99,6 +99,9 @@ async def handle_csv_import(
         from app.models import Unit
         unit = db.get(Unit, next(iter(ctx.unit_ids)))
     cat_entity = {c.id: c.entity_id for c in visible}
+    # How many more records the plan takes (None: no limit; app/core/limits.py)
+    from app.core import limits
+    room = limits.room(db, org_id, "records")
 
     for line_num, row in enumerate(reader, start=2):
         total_rows += 1
@@ -145,6 +148,12 @@ async def handle_csv_import(
         exists = db.query(DataRecord).filter(DataRecord.organization_id == org_id, DataRecord.record_reference == ref.strip()).first()
         if exists:
             skipped_rows += 1
+            continue
+
+        if room is not None and valid_rows >= room:
+            error_rows += 1
+            error_report.append({"line": line_num, "ref": ref, "error": "Your plan's record limit is reached: "
+                                 "this row was not imported. Upgrade the plan on the Billing page."})
             continue
 
         valid_rows += 1

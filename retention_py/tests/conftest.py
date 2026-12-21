@@ -50,8 +50,10 @@ def _truncate_all():
 def db():
     _truncate_all()
     session = SessionLocal()
+    # Enterprise: no plan limits, so a test adds as many companies, people and records as it
+    # needs; tests/test_plan_limits.py moves the group to a smaller plan to test the limits.
     org = Organization(name="Test Organisation", slug="test-org", primary_domain="test.local",
-                       country="NG", tier="core", status="active")
+                       country="NG", tier="core", status="active", plan="enterprise")
     session.add(org)
     session.commit()
     assert org.id == 1, "seed organisation must receive id 1"

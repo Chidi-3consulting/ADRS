@@ -23,6 +23,8 @@ class Organization(Base):
     primary_domain = Column(String(255), nullable=False, index=True)
     country = Column(String(2), nullable=True)
     tier = Column(Enum("core", "enterprise"), default="core", nullable=False)
+    # The price-list plan whose limits apply (app/core/pricing.py, app/core/limits.py)
+    plan = Column(String(20), nullable=False, default="starter", server_default="starter")
     status = Column(Enum("active", "trial", "suspended"), default="trial", nullable=False)
     # An Owner asked to close the workspace: it locks now and is deleted 30 days later (offboarding.py)
     deletion_requested_at = Column(DateTime, nullable=True)

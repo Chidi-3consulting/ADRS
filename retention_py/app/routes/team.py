@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session, hash_password, password_policy_error, verify_password
 from app.config import APP_URL
+from app.core import limits
 from app.core.clock import utcnow
 from app.core.context import Ctx, require, tenant_context
 from app.core.permissions import LEGACY_ROLE, ROLE_LABELS, ROLES
@@ -148,6 +149,14 @@ def invite_user(request: Request, email: str = Form(...), name: str = Form(...),
             return RedirectResponse(url=f"{back}?error=already_member", status_code=303)
     if _invites_limited(db, ctx.org_id, email):
         return RedirectResponse(url=f"{back}?error=too_many_invites", status_code=303)
+    # A new invitation to an address with one waiting replaces it, so it takes no new seat.
+    waiting = (db.query(OrganizationInvitation)
+               .filter(OrganizationInvitation.organization_id == ctx.org_id, OrganizationInvitation.email == email,
+                       OrganizationInvitation.accepted_at.is_(None), OrganizationInvitation.revoked_at.is_(None),
+                       OrganizationInvitation.expires_at > utcnow())
+               .execution_options(skip_tenant_filter=True).count())
+    if limits.refusal(db, ctx.org_id, "users", adding=0 if waiting else 1):
+        return RedirectResponse(url=f"{back}?error=plan_users", status_code=303)
     invitation, raw = inv.create(db, org_id=ctx.org_id, email=email, name=name, role=role, scope_type=scope_type,
                                  scope_id=scope_id, access_expires_at=expires_at, by=ctx.user_id)
     # Built from the configured address, never from the Host header the caller sent.

@@ -1180,4 +1180,18 @@ def view_billing(request: Request, db: Session = Depends(get_db), ctx: Ctx = Dep
         "active_nav": "billing",
         "org": org,
         "quotes": pricing.quotes(org.country if org else None),
+        **_plan_usage(db, org),
     }))
+
+
+def _plan_usage(db: Session, org) -> dict:
+    """The plan's name and, per limit, how much is used (app/core/limits.py)."""
+    from app.core import limits
+
+    plan = limits.plan_for(org)
+    if plan is None:
+        return {"plan_name": "Enterprise" if org is not None and org.billing_mode != "internal" else "Internal",
+                "usage": []}
+    rows = [{"label": label, "used": limits.used(db, org.id, kind), "limit": limits.limit_of(plan, kind)}
+            for kind, label in (("companies", "Companies"), ("users", "Users"), ("records", "Records"))]
+    return {"plan_name": plan.name, "usage": rows}

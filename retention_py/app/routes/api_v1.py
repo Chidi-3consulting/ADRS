@@ -280,6 +280,10 @@ def _ingest_one(db: Session, org_id: int, rec: IngestRecordRequest):
     ).first()
     if exists:
         return "duplicate", exists
+    from app.core import limits
+    full = limits.refusal(db, org_id, "records")
+    if full:
+        raise ValueError(full)
     new_rec = DataRecord(
         organization_id=org_id, category_id=rec.category_id, record_reference=rec.record_reference,
         data_subject_type=(rec.data_subject_type or None), collection_date=coll_date,
