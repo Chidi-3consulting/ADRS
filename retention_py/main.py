@@ -139,7 +139,8 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
-    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team, sso, twofa, site, workspace
+    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team, sso, twofa, site, workspace,
+    installable
 )
 from app.core import monitoring as _monitoring  # noqa: E402
 
@@ -200,6 +201,7 @@ from app.core import tenancy as _tenancy  # noqa: E402,F401  (registers the per-
 
 app.include_router(public.router)
 app.include_router(site.router)
+app.include_router(installable.router)  # manifest, service worker, offline page
 app.include_router(dashboard.router)
 app.include_router(categories.router)
 app.include_router(records.router)
