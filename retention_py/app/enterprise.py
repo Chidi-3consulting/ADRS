@@ -309,6 +309,14 @@ def process_intake_item(db: Session, item) -> dict:
         retention_end = _compute_retention_end(category, collection_date)
 
         org_id = item.organization_id
+        from app.core import limits
+        if limits.refusal(db, org_id, "records"):
+            item.status = "failed"
+            item.error = "plan_limit"
+            item.attempts = (item.attempts or 0) + 1
+            item.processed_at = datetime.utcnow()
+            db.commit()
+            return {"status": "failed", "record_id": None, "error": "plan_limit"}
         record = DataRecord(
             organization_id=org_id,
             category_id=int(category_id),

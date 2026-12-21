@@ -293,6 +293,11 @@ def handle_create_record(
 
     eff_proc_name = processor_name.strip() if processor_name and processor_name.strip() else (cat.processor_name if cat.processor_name else None)
 
+    from app.core import limits
+    full = limits.refusal(db, org_id, "records")
+    if full:
+        raise HTTPException(status_code=403, detail=full)
+
     new_rec = DataRecord(
         organization_id=org_id,
         category_id=category_id,

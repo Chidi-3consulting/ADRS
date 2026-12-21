@@ -17,6 +17,7 @@
 
   {% if q.get('error') == 'unit_name' %}<div class="alert alert-danger rounded-3" role="alert">Give the department a name.</div>{% endif %}
   {% if q.get('error') == 'already_member' %}<div class="alert alert-danger rounded-3" role="alert">That person is already in this group.</div>
+  {% elif q.get('error') == 'plan_users' %}<div class="alert alert-danger rounded-3" role="alert">Your plan's users are all taken. Upgrade it on the <a href="/billing">Billing page</a>, or invite fewer people.</div>
   {% elif q.get('error') == 'too_many_invites' %}<div class="alert alert-danger rounded-3" role="alert">That is a lot of invitations in a short time. Wait an hour, or a day for the same address, then try again.</div>
   {% elif q.get('error') %}<div class="alert alert-danger rounded-3" role="alert">Check the name, email address and role, then try again.</div>{% endif %}
   {% if q.get('added_unit') %}<div class="alert alert-success rounded-3" role="status">Department added.</div>{% endif %}

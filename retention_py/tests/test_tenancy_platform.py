@@ -195,3 +195,22 @@ def test_platform_link_only_for_platform_staff(client, db, login_as, make_user):
     db.commit()
     login_as(client, staff)
     assert 'href="/platform"' in client.get("/dashboard").text
+
+
+# ── set-plan ──
+
+
+def test_staff_move_an_organisation_to_a_plan_with_a_reason(db):
+    org = db.get(Organization, 1)
+    assert cli.cmd_set_plan(Namespace(org=org.slug, plan="growth", reason="")) == 1
+    assert cli.cmd_set_plan(Namespace(org="no-such-org", plan="growth", reason="x")) == 1
+    assert cli.cmd_set_plan(Namespace(org=org.slug, plan="growth", reason="Invoice 2026-041 paid")) == 0
+    db.expire_all()
+    assert db.get(Organization, 1).plan == "growth"
+    assert db.query(AuditLog).filter_by(organization_id=1, action="plan_changed").count() == 1
+
+
+def test_a_complimentary_plan_must_be_a_price_list_plan(db):
+    org = db.get(Organization, 1)
+    until = (business_today() + timedelta(days=30)).isoformat()
+    assert _billing(org.slug, "complimentary", until=until, reason="Pilot", plan="core") == 1

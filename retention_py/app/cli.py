@@ -26,6 +26,9 @@ def alembic_config(url: str | None = None) -> Config:
     return cfg
 
 
+PLAN_KEYS = ("starter", "growth", "enterprise")  # app/core/pricing.py
+
+
 def cmd_migrate(_args) -> int:
     command.upgrade(alembic_config(), "head")
     return 0
@@ -375,15 +378,15 @@ def cmd_set_billing_mode(args) -> int:
         if args.mode != "standard" and not (args.reason or "").strip():
             log.error("Say why with --reason (it goes in the audit trail).")
             return 1
-        if args.plan not in (None, "core", "enterprise"):
-            log.error("--plan must be core or enterprise.")
+        if args.plan not in (None, *PLAN_KEYS):
+            log.error("--plan must be one of %s.", ", ".join(PLAN_KEYS))
             return 1
         before = org.billing_mode
         org.billing_mode = args.mode
         if args.mode == "standard":
             org.comp_plan = org.comp_ends_at = org.comp_reason = org.comp_granted_by = None
         else:
-            org.comp_plan = args.plan or org.tier
+            org.comp_plan = args.plan or org.plan
             org.comp_ends_at = ends_at
             org.comp_reason = args.reason.strip()
             org.comp_granted_by = None  # set from the server's command line, not by a signed-in person
@@ -406,6 +409,46 @@ def cmd_set_billing_mode(args) -> int:
             None,
         )
         log.info("%s: billing mode %s -> %s", org.name, before, args.mode)
+        return 0
+    finally:
+        db.close()
+
+
+def cmd_set_plan(args) -> int:
+    """Move an organisation to a price-list plan (its limits apply at once). Until online
+    payment is in, 3Consulting staff do this when a customer pays by invoice."""
+    from app.database import SessionLocal
+    from app.helpers import log_audit
+    from app.models import Organization
+
+    db = SessionLocal()
+    try:
+        key = (args.org or "").strip().lower()
+        q = db.query(Organization)
+        org = (
+            (q.filter(Organization.id == int(key)).first() if key.isdigit() else None)
+            or q.filter(Organization.slug == key).first()
+            or q.filter(Organization.primary_domain == key).first()
+        )
+        if org is None:
+            log.error("No organisation matches %r.", args.org)
+            return 1
+        if not (args.reason or "").strip():
+            log.error("Say why with --reason (it goes in the audit trail).")
+            return 1
+        before, org.plan = org.plan, args.plan
+        db.commit()
+        log_audit(
+            db,
+            org.id,
+            "plan_changed",
+            "organization",
+            org.id,
+            None,
+            {"from": before, "to": args.plan, "reason": args.reason.strip(), "via": "cli"},
+            None,
+        )
+        log.info("%s: plan %s -> %s", org.name, before, args.plan)
         return 0
     finally:
         db.close()
@@ -575,9 +618,14 @@ def main(argv: list[str] | None = None) -> int:
     bm.add_argument("--org", required=True, help="organisation id, slug or primary domain")
     bm.add_argument("--mode", required=True, choices=["standard", "internal", "complimentary"])
     bm.add_argument("--until", default=None, help="complimentary: last free day, YYYY-MM-DD")
-    bm.add_argument("--plan", default=None, choices=["core", "enterprise"], help="plan given while exempt")
+    bm.add_argument("--plan", default=None, choices=PLAN_KEYS, help="plan given while complimentary")
     bm.add_argument("--reason", default=None, help="why (recorded in the audit trail)")
     bm.set_defaults(fn=cmd_set_billing_mode)
+    sp = sub.add_parser("set-plan", help="move an organisation to starter, growth or enterprise")
+    sp.add_argument("--org", required=True, help="organisation id, slug or primary domain")
+    sp.add_argument("--plan", required=True, choices=PLAN_KEYS)
+    sp.add_argument("--reason", required=True, help="why, e.g. the invoice it was paid by (audit trail)")
+    sp.set_defaults(fn=cmd_set_plan)
 
     sub.add_parser(
         "sign-audit-log", help="sign audit entries written before signing began (intact chains only)"

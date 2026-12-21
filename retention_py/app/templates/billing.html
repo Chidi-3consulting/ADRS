@@ -41,7 +41,7 @@
                 <i class="bi bi-shield-lock-fill" style="font-size: 1.5rem; color: var(--sd-primary);"></i>
               </div>
               <div>
-                <div class="h5 mb-0 fw-bold text-dark">SafeData {{ org.tier | upper if org else 'ENTERPRISE' }}</div>
+                <div class="h5 mb-0 fw-bold text-dark">SafeData {{ plan_name }}</div>
                 <div class="small text-muted">Statutory retention governance tenant</div>
               </div>
             </div>
@@ -66,6 +66,27 @@
             <dt class="col-sm-4 text-muted mb-0">Tenant Provisioned</dt>
             <dd class="col-sm-8 mb-0 font-mono text-muted">{{ org.created_at.strftime('%d %b %Y') if org and org.created_at else 'None' }}</dd>
           </dl>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" data-testid="plan-usage">
+        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+          <h2 class="h5 fw-bold text-dark mb-0">What your plan includes</h2>
+        </div>
+        <div class="card-body p-4">
+          {% if usage %}
+          <dl class="row mb-0 small">
+            {% for row in usage %}
+            <dt class="col-sm-4 text-muted mb-2">{{ row.label }}</dt>
+            <dd class="col-sm-8 mb-2 {{ 'text-danger fw-semibold' if row.limit is not none and row.used >= row.limit else 'text-dark' }}">
+              {{ '{:,}'.format(row.used) }}{% if row.limit is not none %} of {{ '{:,}'.format(row.limit) }}{% endif %}
+            </dd>
+            {% endfor %}
+          </dl>
+          <p class="small text-muted mb-0 mt-2">Users include invitations still waiting.</p>
+          {% else %}
+          <p class="small text-muted mb-0">Your plan has no fixed limits.</p>
+          {% endif %}
         </div>
       </div>
     </div>
