@@ -61,7 +61,7 @@ def test_new_person_joins_a_department_until_a_date(client, db, login_as, make_u
     assert "Choose password" in page.text and "Contributor" in page.text and "HR" in page.text
 
     client.cookies.clear()
-    r = client.post("/invite/accept", data={"token": token, "password": PW, "password_confirm": PW},
+    r = client.post("/invite/accept", data={"token": token, "accept_terms": "1", "password": PW, "password_confirm": PW},
                     follow_redirects=False)
     assert "accepted=1" in r.headers["location"]
     user = db.query(User).filter_by(email="new@acme.test").one()
@@ -81,10 +81,10 @@ def test_someone_from_another_group_joins_with_their_own_password(client, db, lo
     client.cookies.clear()
     page = client.get(f"/invite/accept?token={token}")
     assert "already have a SafeData account" in page.text and "Choose password" not in page.text
-    bad = client.post("/invite/accept", data={"token": token, "password": "wrong-password"}, follow_redirects=False)
+    bad = client.post("/invite/accept", data={"token": token, "accept_terms": "1", "password": "wrong-password"}, follow_redirects=False)
     assert "error=invalid" in bad.headers["location"] and _memberships(db, consultant.id) == []
 
-    client.post("/invite/accept", data={"token": token, "password": PW}, follow_redirects=False)
+    client.post("/invite/accept", data={"token": token, "accept_terms": "1", "password": PW}, follow_redirects=False)
     assert [m.role for m in _memberships(db, consultant.id)] == ["auditor"]
     db.refresh(consultant)
     assert consultant.organization_id == o2.id  # home group unchanged
@@ -98,7 +98,7 @@ def test_the_link_cannot_be_used_twice(client, db, login_as, make_user, outbox):
     _invite(client)
     token = _token(outbox)
     client.cookies.clear()
-    client.post("/invite/accept", data={"token": token, "password": PW, "password_confirm": PW})
+    client.post("/invite/accept", data={"token": token, "accept_terms": "1", "password": PW, "password_confirm": PW})
     assert "Invalid or expired" in client.get(f"/invite/accept?token={token}").text
 
 
@@ -268,3 +268,37 @@ def test_the_group_switcher_lists_every_group(client, db, login_as, make_user):
     db.commit()
     page = client.get("/dashboard").text
     assert 'action="/context/switch"' in page and "Other Group" in page
+
+
+def test_a_new_person_accepts_the_terms_to_join(client, db, login_as, make_user, outbox):
+    from app.core.legal import LEGAL_VERSION
+    login_as(client, make_user("owner"))
+    _invite(client)
+    token = _token(outbox)
+    client.cookies.clear()
+    page = client.get(f"/invite/accept?token={token}").text
+    assert 'name="accept_terms"' in page and "/legal/terms" in page and "/legal/privacy" in page
+    r = client.post("/invite/accept", data={"token": token, "password": PW, "password_confirm": PW},
+                    follow_redirects=False)
+    assert r.headers["location"].endswith("&error=terms")
+    assert db.query(User).filter_by(email="new@acme.test").count() == 0
+    client.post("/invite/accept", data={"token": token, "accept_terms": "1", "password": PW, "password_confirm": PW},
+                follow_redirects=False)
+    user = db.query(User).filter_by(email="new@acme.test").one()
+    assert user.terms_version == LEGAL_VERSION and user.terms_accepted_at is not None
+
+
+def test_someone_already_on_safedata_accepts_the_current_terms_when_joining(client, db, login_as, make_user,
+                                                                          outbox):
+    from app.core.legal import LEGAL_VERSION
+    o2, _ = _org2(db)
+    consultant = make_user("owner", email="consultant@other.test", org_id=o2.id)
+    consultant.terms_version = "2025-01-01"
+    db.commit()
+    login_as(client, make_user("owner"))
+    _invite(client, email="consultant@other.test", role="auditor")
+    token = _token(outbox)
+    client.cookies.clear()
+    client.post("/invite/accept", data={"token": token, "accept_terms": "1", "password": PW}, follow_redirects=False)
+    db.refresh(consultant)
+    assert consultant.terms_version == LEGAL_VERSION

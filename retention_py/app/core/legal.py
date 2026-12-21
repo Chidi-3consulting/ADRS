@@ -15,6 +15,15 @@ PRIVACY_EMAIL = "privacy@safedata.3consult-ng.com"
 SECURITY_EMAIL = "security@safedata.3consult-ng.com"
 
 
+def record_acceptance(user) -> None:
+    """The person accepted the current Terms of Service and read the Privacy Notice (sign-up, or
+    joining by invitation). The caller commits."""
+    from app.core.clock import utcnow
+
+    user.terms_version = LEGAL_VERSION
+    user.terms_accepted_at = utcnow()
+
+
 def reviewed() -> bool:
     return os.environ.get("LEGAL_DOCS_REVIEWED", "").strip() == "1"
 

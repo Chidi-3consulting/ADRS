@@ -20,17 +20,10 @@
       {% set err = request.query_params.get('error') %}
       {% if err == 'weak_password' %}
         <div class="alert alert-warning small">Choose a longer password that mixes letters, numbers and symbols and does not contain your name or email.</div>
+      {% elif err == 'terms' %}
+        <div class="alert alert-warning small" role="alert">Tick the box to accept the Terms of Service before you join.</div>
       {% elif err %}
         <div class="alert alert-danger small">{{ 'That password is not correct.' if existing_user else 'The two passwords do not match.' }}</div>
-      {% endif %}
-
-      {% if sso_providers %}
-      <div class="d-grid gap-2 mb-3">
-        {% for name, label in sso_providers %}
-        <a href="/sso/{{ name }}/start?purpose=invite&amp;token={{ token | urlencode }}" class="btn btn-outline-primary fw-semibold">Accept with {{ label }}</a>
-        {% endfor %}
-      </div>
-      <div class="text-center small text-muted mb-3">or with a password</div>
       {% endif %}
 
       <form method="post" action="/invite/accept">
@@ -41,6 +34,23 @@
           <label class="form-label text-muted small fw-semibold" for="acc-email">Email address</label>
           <input type="email" id="acc-email" class="form-control bg-light" value="{{ invite.email }}" readonly>
         </div>
+
+        <div class="form-check mb-4">
+          <input class="form-check-input" type="checkbox" name="accept_terms" value="1" id="accept_terms" required>
+          <label class="form-check-label small" for="accept_terms">
+            I agree to the <a href="/legal/terms" target="_blank" rel="noopener">Terms of Service</a> and have read the
+            <a href="/legal/privacy" target="_blank" rel="noopener">Privacy Notice</a>.
+          </label>
+        </div>
+
+        {% if sso_providers %}
+        <div class="d-grid gap-2 mb-3">
+          {% for name, label in sso_providers %}
+          <button type="submit" name="sso" value="{{ name }}" formnovalidate class="btn btn-outline-primary fw-semibold">Accept with {{ label }}</button>
+          {% endfor %}
+        </div>
+        <div class="text-center small text-muted mb-3">or with a password</div>
+        {% endif %}
 
         {% if existing_user %}
           <p class="small">You already have a SafeData account with this address. Sign in with your current password to add {{ org_name }} to it. You can then switch between your organisations from the top bar.</p>

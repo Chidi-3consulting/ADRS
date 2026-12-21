@@ -82,21 +82,22 @@ def add_entity(request: Request, name: str = Form(...), legal_name: str = Form("
 
 
 @router.post("/structure/units")
-def add_unit(request: Request, entity_id: int = Form(...), name: str = Form(...), db: Session = Depends(get_db),
-             ctx: Ctx = Depends(require("structure.manage"))):
+def add_unit(request: Request, entity_id: int = Form(...), name: str = Form(...), next: str = Form(""),
+             db: Session = Depends(get_db), ctx: Ctx = Depends(require("structure.manage"))):
+    back = "/getting-started" if next == "/getting-started" else "/structure"  # the guided setup adds from its own page
     if entity_id not in ctx.entity_ids:
         raise HTTPException(status_code=404, detail="Company not found")
     if not ctx.can("structure.manage", entity_id=entity_id):
         raise HTTPException(status_code=403, detail="You manage departments only in your own company")
     name = name.strip()[:255]
     if not name:
-        return RedirectResponse(url="/structure?error=unit_name", status_code=303)
+        return RedirectResponse(url=f"{back}?error=unit_name", status_code=303)
     unit = Unit(organization_id=ctx.org_id, entity_id=entity_id, name=name)
     db.add(unit)
     db.commit()
     log_audit(db, ctx.org_id, "unit_created", "unit", unit.id, ctx.user_id,
               {"name": name, "entity_id": entity_id}, _ip(request))
-    return RedirectResponse(url="/structure", status_code=303)
+    return RedirectResponse(url=f"{back}?added_unit=1" if back == "/getting-started" else back, status_code=303)
 
 
 @router.post("/structure/units/{unit_id}/delete")

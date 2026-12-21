@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from app.core import oidc
+from app.core.legal import LEGAL_VERSION
 from app.core.clock import utcnow
 from app.models import AuditLog, Membership, Organization, OrganizationInvitation, Unit, User, UserIdentity
 
@@ -41,6 +42,8 @@ def microsoft(email, trusted=False, oid="o-1", tid=TID):
 
 
 def _sso(client, idp, identity, provider="google", **params):
+    if params.get("purpose") == "invite":
+        params.setdefault("terms", LEGAL_VERSION)  # accepted on the invitation page first
     start = client.get(f"/sso/{provider}/start", params=params, follow_redirects=False)
     assert start.status_code == 303, start.text
     q = {k: v[0] for k, v in parse_qs(urlparse(start.headers["location"]).query).items()}
@@ -214,6 +217,22 @@ def test_an_invitation_can_be_accepted_with_google(client, db, idp, login_as, ma
     assert (m.role, m.scope_type, m.scope_id) == ("contributor", "unit", hr.id)
     assert [i.provider for i in _identities(db, user.id)] == ["google"]
     assert db.query(OrganizationInvitation).filter_by(email="new@acme.test").one().accepted_at is not None
+    assert user.terms_version == LEGAL_VERSION and user.terms_accepted_at is not None
+
+
+def test_joining_with_sso_starts_from_the_terms_on_the_invitation_page(client, db, idp, login_as, make_user,
+                                                                       outbox):
+    token = _invite(client, db, login_as, make_user, outbox)
+    unticked = client.post("/invite/accept", data={"token": token, "sso": "google"}, follow_redirects=False)
+    assert unticked.headers["location"].endswith("&error=terms")
+    ticked = client.post("/invite/accept", data={"token": token, "sso": "google", "accept_terms": "1"},
+                         follow_redirects=False)
+    assert ticked.headers["location"].startswith("/sso/google/start?purpose=invite")
+    assert f"terms={LEGAL_VERSION}" in ticked.headers["location"]
+    # a hand-made link without the terms goes back to the invitation page, not to Google
+    skipped = client.get("/sso/google/start", params={"purpose": "invite", "token": token}, follow_redirects=False)
+    assert skipped.headers["location"].startswith("/invite/accept?") and "error=terms" in skipped.headers["location"]
+    assert db.query(User).filter_by(email="new@acme.test").count() == 0
 
 
 def test_the_invitation_must_be_for_the_signed_in_address(client, db, idp, login_as, make_user, outbox):
@@ -251,7 +270,7 @@ def test_a_used_invitation_cannot_be_used_with_sso(client, db, idp, login_as, ma
     token = _invite(client, db, login_as, make_user, outbox)
     db.query(OrganizationInvitation).update({"accepted_at": utcnow()})
     db.commit()
-    assert client.get("/sso/google/start", params={"purpose": "invite", "token": token},
+    assert client.get("/sso/google/start", params={"purpose": "invite", "token": token, "terms": LEGAL_VERSION},
                       follow_redirects=False).status_code == 400
 
 
