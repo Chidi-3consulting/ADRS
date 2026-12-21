@@ -140,7 +140,7 @@ Jinja2Templates.TemplateResponse = _patched_template_response
 
 from app.routes import (
     public, dashboard, categories, records, api_v1, app_pages, platform,
-    integrations_routes, recalculations, import_records, ropa, retention_admin, structure, team, sso, twofa, site, workspace,
+    integrations_routes, recalculations, import_records, ropa, retention_admin, setup, structure, team, sso, twofa, site, workspace,
     installable
 )
 from app.core import monitoring as _monitoring  # noqa: E402
@@ -214,6 +214,7 @@ app.include_router(retention_admin.router)
 app.include_router(import_records.router)
 app.include_router(ropa.router)
 app.include_router(structure.router)
+app.include_router(setup.router)  # guided setup for a new group
 app.include_router(team.router)
 app.include_router(twofa.router)
 app.include_router(workspace.router)

@@ -7,6 +7,7 @@ import hmac
 import logging
 import os
 import secrets
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import build_session_data, get_session, hash_password, set_session
 from app.config import APP_URL, COOKIE_SECURE, SECRET_KEY
-from app.core import oidc
+from app.core import legal, oidc
 from app.core.clock import utcnow
 from app.core.permissions import LEGACY_ROLE
 from app.database import get_db
@@ -52,7 +53,8 @@ def _login_error(request: Request, message: str, status: int = 200):
 
 
 @router.get("/sso/{name}/start")
-def start(name: str, request: Request, purpose: str = "login", token: str = "", db: Session = Depends(get_db)):
+def start(name: str, request: Request, purpose: str = "login", token: str = "", terms: str = "",
+          db: Session = Depends(get_db)):
     p = oidc.provider(name)
     if p is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -63,7 +65,9 @@ def start(name: str, request: Request, purpose: str = "login", token: str = "", 
         found = inv.find(db, token)
         if found is None:
             return _login_error(request, "This invitation is no longer valid. Ask for a new one.", 400)
-        data["invite"], hint = token, found.email
+        if terms != legal.LEGAL_VERSION:  # accepted on the invitation page (team.handle_accept_invite)
+            return RedirectResponse(url=f"/invite/accept?token={quote(token)}&error=terms", status_code=303)
+        data["invite"], data["terms"], hint = token, terms, found.email
     elif purpose == "link":
         session = get_session(request)
         if not session or "user_id" not in session:
@@ -122,7 +126,7 @@ def callback(name: str, request: Request, code: str = "", state: str = "", error
     ident = dataclasses.replace(ident, email=ident.email.strip().lower())
     method = f"sso:{name}"
     if data["purpose"] == "invite":
-        return _accept_invite(request, db, p, ident, data.get("invite", ""), method)
+        return _accept_invite(request, db, p, ident, data.get("invite", ""), method, data.get("terms", ""))
     if data["purpose"] == "link":
         return _link(request, db, p, ident, data)
     user, problem = sso.user_for_sign_in(db, ident)
@@ -136,10 +140,12 @@ def callback(name: str, request: Request, code: str = "", state: str = "", error
     return finish_sign_in(request, db, user, method)
 
 
-def _accept_invite(request, db, p, ident, token, method):
+def _accept_invite(request, db, p, ident, token, method, terms=""):
     found = inv.find(db, token)
     if found is None:
         return _login_error(request, "This invitation is no longer valid. Ask for a new one.")
+    if terms != legal.LEGAL_VERSION:
+        return _login_error(request, "Open the invitation again and accept the Terms of Service to join.")
     if ident.email != found.email.lower():
         return _login_error(request, f"You signed in to {p.label} as {ident.email}, but the invitation is for "
                                      f"{found.email}. Sign in with that account instead.")
@@ -159,10 +165,12 @@ def _accept_invite(request, db, p, ident, token, method):
     elif not user.is_active:
         return _login_error(request, "This account is disabled. Ask your administrator.")
     sso.link(db, user, ident)
+    legal.record_acceptance(user)
+    db.commit()
     inv.accept(db, found, user.id)
     log_audit(db, found.organization_id, "invitation_accepted", "user", user.id, user.id,
               {"email": found.email, "role": found.role, "scope": f"{found.scope_type}:{found.scope_id}",
-               "method": method}, _ip(request))
+               "method": method, "terms_version": legal.LEGAL_VERSION}, _ip(request))
     return finish_sign_in(request, db, user, method)
 
 

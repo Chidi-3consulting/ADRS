@@ -130,23 +130,24 @@ def _invites_limited(db: Session, org_id: int, email: str) -> bool:
 
 @router.post("/users/invite")
 def invite_user(request: Request, email: str = Form(...), name: str = Form(...), role: str = Form("viewer"),
-                scope: str = Form("group"), access_until: str = Form(""), db: Session = Depends(get_db),
-                ctx: Ctx = Depends(require("users.manage"))):
+                scope: str = Form("group"), access_until: str = Form(""), next: str = Form(""),
+                db: Session = Depends(get_db), ctx: Ctx = Depends(require("users.manage"))):
     session = get_session(request)
+    back = "/getting-started" if next == "/getting-started" else "/users"  # the guided setup invites from its own page
     email, name = email.strip().lower(), name.strip()
     if not name or "@" not in email or role not in ROLES:
-        return RedirectResponse(url="/users?error=invalid_input", status_code=303)
+        return RedirectResponse(url=f"{back}?error=invalid_input", status_code=303)
     try:
         scope_type, scope_id, expires_at = _parse(db, ctx, role, scope, access_until)
     except inv.InviteError as e:
-        return RedirectResponse(url=f"/users?error={e.code}", status_code=303)
+        return RedirectResponse(url=f"{back}?error={e.code}", status_code=303)
     existing = db.query(User).filter(User.email == email).first()
     if existing is not None:
         from app.core.sessions import live_roles
         if live_roles(db, existing.id, ctx.org_id):
-            return RedirectResponse(url="/users?error=already_member", status_code=303)
+            return RedirectResponse(url=f"{back}?error=already_member", status_code=303)
     if _invites_limited(db, ctx.org_id, email):
-        return RedirectResponse(url="/users?error=too_many_invites", status_code=303)
+        return RedirectResponse(url=f"{back}?error=too_many_invites", status_code=303)
     invitation, raw = inv.create(db, org_id=ctx.org_id, email=email, name=name, role=role, scope_type=scope_type,
                                  scope_id=scope_id, access_expires_at=expires_at, by=ctx.user_id)
     # Built from the configured address, never from the Host header the caller sent.
@@ -157,7 +158,7 @@ def invite_user(request: Request, email: str = Form(...), name: str = Form(...),
     log_audit(db, ctx.org_id, "user_invited", "user", existing.id if existing else None, ctx.user_id,
               {"email": email, "role": role, "scope": f"{scope_type}:{scope_id}",
                "access_until": access_until or None, "existing_account": existing is not None}, _ip(request))
-    return RedirectResponse(url="/users?invited=1", status_code=303)
+    return RedirectResponse(url=f"{back}?invited=1", status_code=303)
 
 
 @router.post("/users/invitations/{iid}/revoke")
@@ -262,12 +263,28 @@ def view_accept_invite(request: Request, token: str = "", db: Session = Depends(
 
 
 @router.post("/invite/accept")
-def handle_accept_invite(request: Request, token: str = Form(...), password: str = Form(...),
-                         password_confirm: str = Form(""), db: Session = Depends(get_db)):
+def handle_accept_invite(request: Request, token: str = Form(...), password: str = Form(""),
+                         password_confirm: str = Form(""), accept_terms: str = Form(""), sso: str = Form(""),
+                         db: Session = Depends(get_db)):
     from urllib.parse import quote
+
+    from app.core import legal, oidc
     back = f"/invite/accept?token={quote(token)}"
     found, existing = _invite_for(db, token)
     if found is None:
+        return RedirectResponse(url=f"{back}&error=invalid", status_code=303)
+    # Everyone who joins accepts the Terms of Service themselves, as the person who signed the
+    # organisation up did; the version and time are kept on their account.
+    if accept_terms not in ("1", "on", "true"):
+        return RedirectResponse(url=f"{back}&error=terms", status_code=303)
+    if sso:
+        # Joining with Microsoft or Google: the terms were accepted here, so the sign-in that
+        # follows carries the version accepted (app/routes/sso.py records it).
+        if oidc.provider(sso) is None:
+            return RedirectResponse(url=f"{back}&error=invalid", status_code=303)
+        return RedirectResponse(url=f"/sso/{quote(sso)}/start?purpose=invite&token={quote(token)}"
+                                    f"&terms={quote(legal.LEGAL_VERSION)}", status_code=303)
+    if not password:
         return RedirectResponse(url=f"{back}&error=invalid", status_code=303)
     if existing is not None:
         # Already uses SafeData (another group): proves it is them with their own password.
@@ -283,9 +300,10 @@ def handle_accept_invite(request: Request, token: str = Form(...), password: str
                     password_hash=hash_password(password), role=LEGACY_ROLE[found.role], is_active=True,
                     email_verified_at=utcnow())  # they clicked the link sent to this address
         db.add(user)
-        db.commit()
+    legal.record_acceptance(user)
+    db.commit()
     inv.accept(db, found, user.id)
     log_audit(db, found.organization_id, "invitation_accepted", "user", user.id, user.id,
               {"email": found.email, "role": found.role, "scope": f"{found.scope_type}:{found.scope_id}",
-               "existing_account": existing is not None}, _ip(request))
+               "existing_account": existing is not None, "terms_version": legal.LEGAL_VERSION}, _ip(request))
     return RedirectResponse(url="/login?accepted=1", status_code=303)

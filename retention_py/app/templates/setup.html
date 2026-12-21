@@ -1,0 +1,151 @@
+{% extends "layout.html" %}
+{% block content %}
+{% set q = request.query_params %}
+<div class="container-fluid px-0 setup-page">
+  <div class="mb-4 d-flex justify-content-between align-items-start flex-wrap gap-3">
+    <div>
+      <h1 class="h3 mb-0 fw-bold text-dark">Set up SafeData</h1>
+      <p class="text-muted small mb-0 mt-1">Four steps, in any order. You can leave and come back: this page shows what is done.</p>
+    </div>
+    <div class="text-sm-end">
+      <div class="small text-muted">{{ done_count }} of 4 done</div>
+      <div class="progress setup-progress mt-1 ms-sm-auto" role="progressbar" aria-label="Setup progress" aria-valuenow="{{ done_count }}" aria-valuemin="0" aria-valuemax="4">
+        <div class="progress-bar" style="width: {{ done_count * 25 }}%"></div>
+      </div>
+    </div>
+  </div>
+
+  {% if q.get('error') == 'unit_name' %}<div class="alert alert-danger rounded-3" role="alert">Give the department a name.</div>{% endif %}
+  {% if q.get('error') == 'already_member' %}<div class="alert alert-danger rounded-3" role="alert">That person is already in this group.</div>
+  {% elif q.get('error') == 'too_many_invites' %}<div class="alert alert-danger rounded-3" role="alert">That is a lot of invitations in a short time. Wait an hour, or a day for the same address, then try again.</div>
+  {% elif q.get('error') %}<div class="alert alert-danger rounded-3" role="alert">Check the name, email address and role, then try again.</div>{% endif %}
+  {% if q.get('added_unit') %}<div class="alert alert-success rounded-3" role="status">Department added.</div>{% endif %}
+  {% if q.get('invited') %}<div class="alert alert-success rounded-3" role="status">Invitation sent. The link works for 7 days.</div>{% endif %}
+
+  <ol class="list-unstyled d-grid gap-3 mb-4">
+    <!-- 1. Company and departments -->
+    <li class="card shadow-sm border-0 rounded-4 bg-white" data-step="structure">
+      <div class="card-body p-4">
+        <div class="d-flex gap-3">
+          <div class="setup-mark fs-4 {{ 'text-success' if done.structure else 'text-muted' }}" aria-hidden="true">
+            <i class="bi {{ 'bi-check-circle-fill' if done.structure else 'bi-1-circle' }}"></i>
+          </div>
+          <div class="flex-grow-1 min-w-0">
+            <h2 class="h6 fw-bold text-dark mb-1">Your company and its departments{% if done.structure %} <span class="visually-hidden">(done)</span>{% endif %}</h2>
+            {% if main_entity %}
+            <p class="small text-muted mb-3">
+              {{ main_entity.name }}, {{ countries.get(main_entity.country, main_entity.country) }}.
+              Departments let you give someone a role for one part of the company, such as HR or Finance.
+              {% if entities | length > 1 %}The group has {{ entities | length }} companies.{% endif %}
+            </p>
+            {% if units %}
+            <p class="small mb-3"><span class="text-muted">Departments:</span> {{ units | map(attribute='name') | join(', ') }}</p>
+            {% endif %}
+            <form method="post" action="/structure/units" class="row g-2 align-items-end setup-inline">
+              {{ csrf_field | safe }}
+              <input type="hidden" name="next" value="/getting-started">
+              <input type="hidden" name="entity_id" value="{{ main_entity.id }}">
+              <div class="col-sm-8 col-md-6">
+                <label class="form-label small fw-semibold text-muted" for="setup-unit">Add a department</label>
+                <input id="setup-unit" name="name" class="form-control" maxlength="255" placeholder="For example HR" required>
+              </div>
+              <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Add</button></div>
+            </form>
+            <a href="/structure" class="small d-inline-block mt-2">Add another company in the group</a>
+            {% else %}
+            <p class="small text-muted mb-2">Your group has no company yet.</p>
+            <a href="/structure" class="btn btn-primary btn-sm">Add your company</a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <!-- 2. Retention rules -->
+    <li class="card shadow-sm border-0 rounded-4 bg-white" data-step="rules">
+      <div class="card-body p-4">
+        <div class="d-flex gap-3">
+          <div class="setup-mark fs-4 {{ 'text-success' if done.rules else 'text-muted' }}" aria-hidden="true">
+            <i class="bi {{ 'bi-check-circle-fill' if done.rules else 'bi-2-circle' }}"></i>
+          </div>
+          <div class="flex-grow-1 min-w-0">
+            <h2 class="h6 fw-bold text-dark mb-1">Retention rules{% if done.rules %} <span class="visually-hidden">(done)</span>{% endif %}</h2>
+            {% if categories %}
+            <p class="small text-muted mb-3">{{ categories }} rule{{ '' if categories == 1 else 's' }} for {{ law_label }} {{ 'is' if categories == 1 else 'are' }} ready. Each says how long one kind of record is kept and when its clock starts. Check them against your own policy.</p>
+            <a href="/categories" class="btn btn-outline-primary btn-sm">Review the rules</a>
+            {% else %}
+            <p class="small text-muted mb-3">There are no retention rules yet. Add one for each kind of record you keep, such as staff files or customer contracts.</p>
+            <a href="/categories/create" class="btn btn-primary btn-sm">Add a rule</a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <!-- 3. Team -->
+    <li class="card shadow-sm border-0 rounded-4 bg-white" data-step="team">
+      <div class="card-body p-4">
+        <div class="d-flex gap-3">
+          <div class="setup-mark fs-4 {{ 'text-success' if done.team else 'text-muted' }}" aria-hidden="true">
+            <i class="bi {{ 'bi-check-circle-fill' if done.team else 'bi-3-circle' }}"></i>
+          </div>
+          <div class="flex-grow-1 min-w-0">
+            <h2 class="h6 fw-bold text-dark mb-1">Your team{% if done.team %} <span class="visually-hidden">(done)</span>{% endif %}</h2>
+            <p class="small text-muted mb-3">
+              {% if members > 1 or pending %}{{ members }} {{ 'person' if members == 1 else 'people' }} in the group{% if pending %}, {{ pending }} invitation{{ '' if pending == 1 else 's' }} waiting{% endif %}. {% endif %}
+              Invite the person who looks after privacy, and the people who own the records. Each gets an email with a link to join.
+            </p>
+            <form method="post" action="/users/invite" class="row g-2 align-items-end setup-inline">
+              {{ csrf_field | safe }}
+              <input type="hidden" name="next" value="/getting-started">
+              <input type="hidden" name="scope" value="group">
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold text-muted" for="setup-name">Name</label>
+                <input id="setup-name" name="name" class="form-control" maxlength="255" required autocomplete="off">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold text-muted" for="setup-email">Work email</label>
+                <input id="setup-email" name="email" type="email" class="form-control" required autocomplete="off">
+              </div>
+              <div class="col-sm-7 col-md-3">
+                <label class="form-label small fw-semibold text-muted" for="setup-role">Role</label>
+                <select id="setup-role" name="role" class="form-select">
+                  {% for value, label in invite_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Invite</button></div>
+            </form>
+            <a href="/users" class="small d-inline-block mt-2">More roles and access for one company or department</a>
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <!-- 4. Records -->
+    <li class="card shadow-sm border-0 rounded-4 bg-white" data-step="records">
+      <div class="card-body p-4">
+        <div class="d-flex gap-3">
+          <div class="setup-mark fs-4 {{ 'text-success' if done.records else 'text-muted' }}" aria-hidden="true">
+            <i class="bi {{ 'bi-check-circle-fill' if done.records else 'bi-4-circle' }}"></i>
+          </div>
+          <div class="flex-grow-1 min-w-0">
+            <h2 class="h6 fw-bold text-dark mb-1">Your first records{% if done.records %} <span class="visually-hidden">(done)</span>{% endif %}</h2>
+            {% if records %}
+            <p class="small text-muted mb-3">{{ records }} record{{ '' if records == 1 else 's' }} in the register. Their retention clocks are running.</p>
+            <a href="/records" class="btn btn-outline-primary btn-sm">Open the register</a>
+            {% else %}
+            <p class="small text-muted mb-3">A record is a set of personal or business data you hold, such as "Staff files, Lagos office". SafeData keeps a reference to it, not the data itself, and tells its owner when it is due to go.</p>
+            <div class="d-flex flex-wrap gap-2">
+              <a href="/records" class="btn btn-primary btn-sm">Add a record</a>
+              <a href="/import" class="btn btn-outline-primary btn-sm">Import a CSV</a>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </li>
+  </ol>
+
+  <a href="/dashboard" class="fw-semibold">{{ 'Go to the dashboard' if done_count == 4 else 'Finish later' }}</a>
+</div>
+{% endblock %}

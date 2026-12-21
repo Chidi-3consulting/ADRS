@@ -284,7 +284,7 @@ def test_invitation_enforces_the_password_policy(client, db):
                                   token_hash=hashlib.sha256(raw.encode()).hexdigest(), invited_by=None,
                                   expires_at=datetime.utcnow() + timedelta(days=1)))
     db.commit()
-    r = client.post("/invite/accept", data={"token": raw, "password": "short", "password_confirm": "short"}, follow_redirects=False)
+    r = client.post("/invite/accept", data={"token": raw, "accept_terms": "1", "password": "short", "password_confirm": "short"}, follow_redirects=False)
     assert "weak_password" in r.headers["location"]
     assert db.query(User).filter(User.email == "new@t.local").count() == 0
 

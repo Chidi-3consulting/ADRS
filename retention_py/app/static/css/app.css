@@ -1848,3 +1848,12 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
 /* Checklist and month tiles: short labels never break mid-word on a phone */
 .chart-bar-label { white-space: nowrap; }
+
+/* Guided setup (/setup) */
+.setup-page .min-w-0 { min-width: 0; }
+.setup-page .setup-progress { width: 10rem; height: .5rem; }
+.setup-page .setup-mark { line-height: 1; padding-top: .1rem; }
+@media (max-width: 575.98px) {
+  .setup-page .setup-inline .col-auto { width: 100%; }
+  .setup-page .setup-inline .col-auto .btn { width: 100%; }
+}
