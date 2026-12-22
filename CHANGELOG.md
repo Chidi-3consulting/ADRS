@@ -1,0 +1,41 @@
+# Changelog
+
+What changed in each release, newest first, in words a customer or a new engineer can follow.
+Each entry names the pull request that made the change. Add a line under **Unreleased** with
+every pull request.
+
+## Unreleased
+
+- A weekly restore drill: the worker restores the newest backup into a scratch database and
+  checks row counts and every audit chain, once `RESTORE_DRILL_DATABASE_URL` is set. It never
+  empties a database it did not mark as its own.
+- Launch check: tests, scans, a restore drill and a load test, written up in
+  `docs/operations/LAUNCH_CHECK.md`, with `tools/load_test.py` to repeat it on staging.
+- The deployment manual's database and backup sections now match the code (PostgreSQL,
+  encrypted `pg_dump` backups, the restore commands).
+
+## December 2026: the SaaS rebuild
+
+### Customer extras
+- A disposal kit for customers' own systems (Python and Node), the signing secret shown on each
+  connected system with a test call, and anonymise calls that carry the customer's own
+  reference. (#10)
+- A public status page and an API reference at `/developers`. (#9)
+
+### Plans and teams
+- Starter, Growth and Enterprise plans, with their limits on companies, users and records
+  applied. (#8)
+- A guided setup for a new company, and terms recorded for people who join by invitation. (#7)
+
+### Look and feel
+- Styling served from SafeData itself, and dashboard numbers that only show what is real. (#6)
+- SafeData installs like an app on phones and laptops, with an offline page. (#5)
+
+### Reliability and security
+- Email goes through an outbox: pages never wait on the mail server, and failed sends are
+  retried. (#4)
+- Company walls cover bulk updates and deletes, the raw API description is off in production,
+  and invitations are rate-limited. (#3)
+- Generated and misplaced files removed; the README matches the code. (#2)
+- Production readiness: legal pages, offboarding, the restore command, monitoring and
+  regional pricing. (#1)

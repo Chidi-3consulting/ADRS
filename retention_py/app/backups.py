@@ -192,3 +192,87 @@ def restore_drill(live_db: Session, storage, key: str, target_url: str) -> dict:
     ok = tables["organizations"]["restored"] > 0 and chain["ok"]
     return {"ok": ok, "key": key, "tables": tables, "audit_chain_ok": chain["ok"],
             "broken_organisations": chain.get("broken_organisations", [])}
+
+
+# ── Weekly restore drill (worker job "restore_drill") ──
+
+# A table the drill keeps in its scratch database. The drill only ever empties a database that
+# holds this table, so a wrong RESTORE_DRILL_DATABASE_URL can never wipe a real one.
+SCRATCH_MARKER = "safedata_restore_drill_scratch"
+
+
+def same_database(a: str, b: str) -> bool:
+    """True when two database URLs name the same database on the same server."""
+    from sqlalchemy.engine import make_url
+
+    def norm(u):
+        u = make_url(u)
+        return (u.get_backend_name(), u.host, u.port, (u.database or "").replace("\\", "/").lower())
+
+    return norm(a) == norm(b)
+
+
+def _empty_scratch(engine) -> None:
+    """Drop everything in a scratch database the drill marked as its own."""
+    from sqlalchemy import MetaData, inspect, text
+
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            views = conn.execute(text("SELECT viewname FROM pg_views WHERE schemaname = 'public'")).scalars().all()
+            for v in views:
+                conn.execute(text(f'DROP VIEW IF EXISTS "{v}" CASCADE'))
+            for t in inspect(conn).get_table_names():
+                conn.execute(text(f'DROP TABLE IF EXISTS "{t}" CASCADE'))
+            seqs = conn.execute(
+                text("SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public'")
+            ).scalars().all()
+            for s in seqs:
+                conn.execute(text(f'DROP SEQUENCE IF EXISTS "{s}" CASCADE'))
+            types = conn.execute(
+                text(
+                    "SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace "
+                    "WHERE n.nspname = 'public' AND t.typtype = 'e'"
+                )
+            ).scalars().all()
+            for ty in types:
+                conn.execute(text(f'DROP TYPE IF EXISTS "{ty}" CASCADE'))
+        return
+    md = MetaData()
+    md.reflect(bind=engine)
+    md.drop_all(bind=engine)
+
+
+def scheduled_restore_drill(live_db: Session, storage, target_url: str) -> dict:
+    """Restore the newest backup into the scratch database and compare it with the live one.
+
+    The scratch database must be empty the first time, or hold the drill's marker table from an
+    earlier run; a database with other tables and no marker is refused, never emptied. Returns
+    restore_drill's report, or {"skipped": reason} when there is no backup yet."""
+    from sqlalchemy import create_engine, inspect, text
+
+    live_url = live_db.get_bind().url.render_as_string(hide_password=False)
+    if same_database(target_url, live_url):
+        raise RestoreError("RESTORE_DRILL_DATABASE_URL names the live database; give it a scratch database")
+    key = latest_backup(storage)
+    if not key:
+        return {"skipped": "no backup yet"}
+    engine = create_engine(target_url)
+    try:
+        names = set(inspect(engine).get_table_names())
+        if names and SCRATCH_MARKER not in names:
+            raise RestoreError(
+                "The restore drill's scratch database holds tables it did not put there; "
+                "point RESTORE_DRILL_DATABASE_URL at an empty database"
+            )
+        if names:
+            _empty_scratch(engine)
+    finally:
+        engine.dispose()
+    report = restore_drill(live_db, storage, key, target_url)
+    engine = create_engine(target_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(f"CREATE TABLE IF NOT EXISTS {SCRATCH_MARKER} (note VARCHAR(80))"))
+    finally:
+        engine.dispose()
+    return report

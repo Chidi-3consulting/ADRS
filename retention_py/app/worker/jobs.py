@@ -98,6 +98,28 @@ def _purge_closed(db: Session) -> dict:
     return purge_closed_organizations(db)
 
 
+def _restore_drill(db: Session) -> dict:
+    """Weekly: restore the newest backup into a scratch database and check it (counts and audit
+    chains). Off until RESTORE_DRILL_DATABASE_URL names an empty scratch database."""
+    import os
+
+    from app.backups import scheduled_restore_drill
+    from app.core.storage import get_storage
+
+    target = os.environ.get("RESTORE_DRILL_DATABASE_URL", "").strip()
+    if not target:
+        return {"skipped": "RESTORE_DRILL_DATABASE_URL is not set"}
+    report = scheduled_restore_drill(db, get_storage(), target)
+    if "skipped" in report:
+        return report
+    if not report["ok"]:
+        raise RuntimeError(
+            f"restore drill failed for {report['key']}: audit chains "
+            f"{'intact' if report['audit_chain_ok'] else 'broken'}, tables {report['tables']}"
+        )
+    return {"key": report["key"], "tables": len(report["tables"]), "audit_chain_ok": True}
+
+
 def _email(db: Session) -> dict:
     """Send queued mail the page threads could not, and clear out old finished rows."""
     from app.helpers import deliver_due_emails
@@ -109,6 +131,7 @@ JOBS: list[Job] = [
     Job("retention", 600, _retention),
     Job("housekeeping", 3600, _housekeeping),
     Job("backup", 86400, _backup),
+    Job("restore_drill", 7 * 86400, _restore_drill),
     Job("dispatch", 600, _dispatch),
     Job("intake", 300, _intake),
     Job("consent_retry", 900, _consent_retry),

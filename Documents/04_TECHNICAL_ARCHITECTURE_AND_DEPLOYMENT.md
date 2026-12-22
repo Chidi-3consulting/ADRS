@@ -170,8 +170,10 @@ The `run_housekeeping()` function prunes the following data:
 | Environment | Engine | Connection String |
 | :--- | :--- | :--- |
 | Local / Dev | SQLite | `sqlite:///retention.db` |
-| Production | MySQL 8.0+ | `mysql+pymysql://user:pass@host:3306/SafeData_production` |
-| Production | PostgreSQL 14+ | `postgresql://user:pass@host:5432/SafeData_production` |
+| Production | PostgreSQL 14+ | `postgresql+psycopg2://user:pass@host:5432/safedata` |
+
+Backups and the restore drill support PostgreSQL (and SQLite for local work) only, so run
+production on PostgreSQL.
 
 ### 4.2 Schema Management
 
@@ -215,7 +217,7 @@ All dependencies are specified in `requirements.txt`:
 | `passlib[bcrypt]>=1.7.4` | Bcrypt password hashing (used via raw `bcrypt` module) |
 | `itsdangerous>=2.1.0` | Signed cookie session serialization (`URLSafeSerializer`) |
 | `python-multipart>=0.0.6` | Multipart form data parsing (file uploads) |
-| `pymysql>=1.0.0` | Pure-Python MySQL driver for production |
+| `pymysql>=1.0.0` | MySQL driver, kept for older installs; backups need PostgreSQL |
 | `cryptography>=41.0.0` | Cryptographic primitives (PyMySQL SSL, token generation) |
 | `alembic>=1.12.0` | Database schema migration framework |
 
@@ -285,21 +287,25 @@ The application starts on **port 8200** (`uvicorn main:app --host 0.0.0.0 --port
 ## 8. Production Deployment Guide
 
 ### 8.1 Server Requirements
-- Linux VM (Ubuntu 22.04 LTS or 24.04 LTS recommended)
-- 2 CPU Cores, 4 GB RAM, 40 GB SSD
-- MySQL 8.0+ or PostgreSQL 14+ database instance
+- Linux VM (Ubuntu 22.04 LTS or 24.04 LTS recommended), or Render (`render.yaml`)
+- 2 CPU cores, 4 GB RAM, 40 GB SSD
+- PostgreSQL 14 or newer, plus `pg_dump` and `pg_restore` on the server for backups
 
 ### 8.2 Environment Configuration
-Create a `.env` file in `retention_py/` or export environment variables:
+Create a `.env` file in `retention_py/` or set the variables on the host:
 
 ```bash
 APP_ENV=production
-APP_NAME="SafeData — 3Consulting"
-APP_URL=https://retention.3consult-ng.com
-SECRET_KEY="GENERATE_VERY_LONG_RANDOM_SECRET_KEY_HERE"
-DATABASE_URL="mysql+pymysql://SafeData_prod_user:SecurePass123!@localhost:3306/SafeData_production"
-ALLOWED_HOSTS="retention.3consult-ng.com"
+APP_URL=https://safedata.3consult-ng.com
+ALLOWED_HOSTS=safedata.3consult-ng.com
+SECRET_KEY=<python -c "import secrets; print(secrets.token_urlsafe(64))">
+DATABASE_URL=postgresql+psycopg2://safedata_app:<password>@localhost:5432/safedata
+BACKUP_ENCRYPTION_KEY=<python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())">
+RESTORE_DRILL_DATABASE_URL=postgresql+psycopg2://safedata_app:<password>@localhost:5432/safedata_drill
 ```
+
+Keep a copy of `BACKUP_ENCRYPTION_KEY` somewhere safe and separate from the server: without
+it no backup can be restored. The full list is in `deploy/cpanel/env.example`.
 
 ### 8.3 Database Migration Execution
 ```bash
@@ -312,12 +318,7 @@ python -m app.cli sign-audit-log   # once, after the audit-signing release: sign
 To guarantee compliance immutability for regulatory audits, revoke edit privileges on the `audit_log` table for the operational database user:
 
 ```sql
--- MySQL / MariaDB
-REVOKE UPDATE, DELETE ON SafeData_production.audit_log FROM 'SafeData_prod_user'@'localhost';
-FLUSH PRIVILEGES;
-
--- PostgreSQL
-REVOKE UPDATE, DELETE ON TABLE audit_log FROM SafeData_prod_user;
+REVOKE UPDATE, DELETE ON TABLE audit_log FROM safedata_app;
 ```
 
 ### 8.5 Systemd Service Configuration
@@ -326,7 +327,7 @@ Create `/etc/systemd/system/SafeData.service`:
 ```ini
 [Unit]
 Description=SafeData FastAPI Application
-After=network.target mysql.service
+After=network.target postgresql.service
 
 [Service]
 User=www-data
@@ -395,33 +396,36 @@ sudo systemctl reload nginx
 ## 9. Backup & Recovery
 
 ### 9.1 Automated Backups
-The `backup_scheduler_task()` runs every 24 hours and calls `backup_database()` from `app/backups.py`:
+The worker's `backup` job runs once a day (`app/worker/jobs.py`):
 
-- **SQLite**: Uses Python's built-in `sqlite3.iterdump()` for a complete SQL dump.
-- **MySQL**: Table-by-table `SELECT` + `INSERT` dump matching the legacy approach.
-- **Output**: `storage/backups/SafeData_backup_{YYYYMMDD_HHMMSS}.sql`
-- **Pruning**: Backup files older than 30 days are automatically deleted.
-- **Logging**: Every backup (success or failure) is recorded in the `backup_log` table.
+- **PostgreSQL**: `pg_dump` in custom format, encrypted with `BACKUP_ENCRYPTION_KEY` (Fernet).
+- **Where**: the configured storage (`STORAGE_BACKEND`, local folder or S3-compatible), as
+  `backups/SafeData_backup_{YYYYMMDD_HHMMSS}.pgdump.enc`.
+- **Pruning**: backups older than 30 days are deleted.
+- **Logging**: every backup, success or failure, is recorded in the `backup_log` table.
 
-### 9.2 Manual Backup
-Trigger a backup from the Platform Admin dashboard or call `backup_database()` directly:
+### 9.2 Weekly restore drill
+A backup only counts once it has been restored. The worker's `restore_drill` job runs once a
+week when `RESTORE_DRILL_DATABASE_URL` names a second, empty database. It restores the newest
+backup there, compares row counts with the live database and checks every organisation's
+signed audit chain; a failure marks the job failed in the worker log. It never empties a
+database it did not mark as its own scratch copy, and refuses the live database.
 
-```python
-from app.backups import backup_database
-from app.database import SessionLocal
-from app.config import BACKUP_PATH
+Run the same check by hand at any time:
 
-db = SessionLocal()
-result = backup_database(db, BACKUP_PATH)
-print(result)  # {'file': '...', 'size': 12345, 'status': 'success', 'message': None}
+```bash
+cd retention_py
+python -m app.cli list-backups
+python -m app.cli backup-drill --target-url postgresql+psycopg2://...@.../safedata_drill_empty
 ```
 
 ### 9.3 Recovery
-Restore from a SQL dump:
-```bash
-# SQLite
-sqlite3 retention.db < storage/backups/SafeData_backup_20260817_020000.sql
+Restore into a new, empty database, check it, then point `DATABASE_URL` at it:
 
-# MySQL
-mysql -u SafeData_prod_user -p SafeData_production < storage/backups/SafeData_backup_20260817_020000.sql
+```bash
+python -m app.cli restore-backup --key backups/SafeData_backup_20270104_020000.pgdump.enc \
+    --target-url postgresql+psycopg2://...@.../safedata_restored
 ```
+
+The command refuses a database that already has tables, and the live database unless you add
+`--replace-live I-UNDERSTAND`.
