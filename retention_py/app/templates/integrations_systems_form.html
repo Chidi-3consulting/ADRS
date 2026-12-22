@@ -25,13 +25,14 @@
       </div>
 
       <div class="mb-3">
-        <label class="form-label fw-semibold">Base URL (for outbound webhooks / dispatches)</label>
-        <input type="url" name="base_url" class="form-control" value="{{ system.base_url if system else '' }}" placeholder="https://api.yourcompany.com">
+        <label class="form-label fw-semibold" for="base_url">Address for disposal calls</label>
+        <input type="url" name="base_url" id="base_url" class="form-control" value="{{ (system.base_url or '') if system else '' }}" placeholder="https://api.yourcompany.com/safedata">
+        <div class="form-text">SafeData posts here when a record from this system is disposed of. Leave it empty if this system needs no calls.</div>
       </div>
 
       <div class="mb-3">
         <label class="form-label fw-semibold">Description</label>
-        <textarea name="description" class="form-control" rows="3">{{ system.description if system else '' }}</textarea>
+        <textarea name="description" class="form-control" rows="3">{{ (system.description or '') if system else '' }}</textarea>
       </div>
 
       {% if system %}
@@ -48,4 +49,75 @@
     </form>
   </div>
 </div>
+{% if system %}
+<div class="card shadow-sm mt-4" style="max-width: 650px;" id="signing">
+  <div class="card-body">
+    <h2 class="h6 fw-semibold mb-1">Disposal calls to this system</h2>
+    <p class="text-muted small mb-3">
+      When a record is disposed of, SafeData posts a signed call to the address above so this
+      system can delete, anonymise or archive its own copy. Check each call with this secret.
+      The <a href="/developers#disposal-calls">API reference</a> shows how, and the disposal kit
+      does it for you.
+    </p>
+
+    {% if secret_rotated %}
+      <div class="alert alert-warning small py-2" role="status">New secret made. Calls signed with the old one will now fail at your end until you update your receiver.</div>
+    {% endif %}
+    {% if test_result == 'ok' %}
+      <div class="alert alert-success small py-2" role="status">Test call answered{% if test_code %} with {{ test_code }}{% endif %}. Your receiver is ready.</div>
+    {% elif test_result == 'failed' %}
+      <div class="alert alert-danger small py-2" role="status">
+        {% if test_why == 'no_address' %}Add the system's address above first, then try again.
+        {% elif test_why == 'address' %}SafeData only calls public addresses, and this one is not public or could not be found.
+        {% elif test_why == 'no_answer' %}Your system did not answer within 10 seconds.
+        {% else %}Your system answered{% if test_code %} with {{ test_code }}{% endif %}, not a success. Check that it uses the current secret.{% endif %}
+      </div>
+    {% endif %}
+
+    <label class="form-label fw-semibold small" for="signing_secret">Signing secret</label>
+    <div class="input-group mb-2">
+      <input type="password" class="form-control font-monospace" id="signing_secret" value="{{ system.signing_secret or '' }}" readonly autocomplete="off">
+      <button class="btn btn-outline-secondary" type="button" id="secret_show">Show</button>
+      <button class="btn btn-outline-secondary" type="button" id="secret_copy">Copy</button>
+    </div>
+    <p class="text-muted small mb-3">Keep it on your server only. Anyone with it can sign calls that look like SafeData's.</p>
+
+    <div class="d-flex flex-wrap gap-2">
+      <form method="post" action="/integrations/systems/{{ system.id }}/test">
+        {{ csrf_field | safe }}
+        <button type="submit" class="btn btn-primary btn-sm">Send a test call</button>
+      </form>
+      <form method="post" action="/integrations/systems/{{ system.id }}/secret" id="rotate_form">
+        {{ csrf_field | safe }}
+        <button type="submit" class="btn btn-outline-danger btn-sm">Make a new secret</button>
+      </form>
+    </div>
+  </div>
+</div>
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    var input = document.getElementById('signing_secret');
+    var show = document.getElementById('secret_show');
+    var copy = document.getElementById('secret_copy');
+    show.addEventListener('click', function () {
+      var hidden = input.type === 'password';
+      input.type = hidden ? 'text' : 'password';
+      show.textContent = hidden ? 'Hide' : 'Show';
+    });
+    copy.addEventListener('click', function () {
+      var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy'; }, 2000); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(input.value).then(done, function () {});
+      } else {
+        var t = input.type; input.type = 'text'; input.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        input.type = t;
+      }
+    });
+    document.getElementById('rotate_form').addEventListener('submit', function (e) {
+      if (!window.confirm('Make a new secret? The current one stops working straight away.')) { e.preventDefault(); }
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

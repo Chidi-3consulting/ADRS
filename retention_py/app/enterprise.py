@@ -529,6 +529,20 @@ def queue_disposal_dispatch(db: Session, record_id: int, method: str, org_id: in
     return n
 
 
+def _forget_anonymised_reference(d) -> None:
+    """Once the customer's system has anonymised a record, SafeData keeps no copy of the old
+    reference: the dispatch row and its saved body switch to the anonymised one."""
+    anon = f"ANONYMISED-{d.record_id}"
+    d.external_ref = anon
+    try:
+        body = json.loads(d.payload) if d.payload else {}
+    except ValueError:
+        body = {}
+    body["record_reference"] = anon
+    body["external_ref"] = anon
+    d.payload = json.dumps(body)
+
+
 def process_disposal_dispatches(db: Session, limit: int = 50) -> dict:
     """Send pending disposal dispatches via webhook POST. Returns {'sent': int, 'failed': int}."""
     retry_limit = int(_get_setting(db, "webhook_retry_limit", "3"))
@@ -578,6 +592,8 @@ def process_disposal_dispatches(db: Session, limit: int = 50) -> dict:
                 d.sent_at = datetime.utcnow()
                 d.confirmed_at = datetime.utcnow()
                 d.attempts = (d.attempts or 0) + 1
+                if d.dispatch_type == "anonymise":
+                    _forget_anonymised_reference(d)
                 log_integration(db, d.system_id, None, "outbound", "/SafeData/disposal",
                                 "POST", code, None, None, 1, org_id=d.organization_id)
                 sent += 1
@@ -660,3 +676,42 @@ def run_enterprise_engine_steps(db: Session) -> dict:
         "consent_retried": consent_retried,
         "logs_purged": purged,
     }
+
+
+# ── Test call to a connected system ──
+
+def send_test_call(system) -> dict:
+    """Post a signed ``{"action": "ping"}`` to a connected system's address, now.
+
+    Lets a customer check their receiver (the disposal kit, or their own) before a real
+    disposal goes out. Same rules as real calls: public addresses only, no redirects, the
+    signature covers the exact bytes sent. Returns ``{"ok", "code", "why"}``, where ``why``
+    is one of ``no_address``, ``address``, ``no_answer``, ``error`` or None.
+    """
+    import hmac as _hmac
+
+    from app.core.urlguard import url_problem
+
+    if not system.base_url:
+        return {"ok": False, "code": None, "why": "no_address"}
+    problem = url_problem(system.base_url, resolve=True)
+    if problem:
+        return {"ok": False, "code": None, "why": "address"}
+    raw = json.dumps({
+        "action": "ping",
+        "record_reference": None,
+        "external_ref": None,
+        "dispatch_id": None,
+        "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if system.signing_secret:
+        headers["X-SafeData-Signature"] = _hmac.new(
+            system.signing_secret.encode(), raw, hashlib.sha256
+        ).hexdigest()
+    try:
+        resp = httpx.post(system.base_url, content=raw, headers=headers, timeout=10.0, follow_redirects=False)
+    except httpx.HTTPError:
+        return {"ok": False, "code": None, "why": "no_answer"}
+    ok = 200 <= resp.status_code < 300
+    return {"ok": ok, "code": resp.status_code, "why": None if ok else "error"}

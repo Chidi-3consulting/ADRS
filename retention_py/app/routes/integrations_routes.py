@@ -121,11 +121,58 @@ def view_edit_system(id: int, request: Request, db: Session = Depends(get_db), c
     if not sys_obj:
         raise HTTPException(status_code=404, detail="System not found")
 
+    test = request.query_params.get("test")
     return templates.TemplateResponse(request=request, name="integrations_systems_form.html", context=_ctx(session, labels, {
         "page_title": f"Edit {sys_obj.name}",
         "active_nav": "integrations",
-        "system": sys_obj
+        "system": sys_obj,
+        "test_result": test if test in ("ok", "failed") else None,
+        "test_code": code if (code := request.query_params.get("code", "")).isdigit() and len(code) == 3 else "",
+        "test_why": request.query_params.get("why", ""),
+        "secret_rotated": request.query_params.get("rotated") == "1",
     }))
+
+
+def _own_system(db: Session, org_id: int, id: int) -> ConnectedSystem:
+    sys_obj = db.query(ConnectedSystem).filter(ConnectedSystem.id == id, ConnectedSystem.organization_id == org_id).first()
+    if not sys_obj:
+        raise HTTPException(status_code=404, detail="System not found")
+    return sys_obj
+
+
+@router.post("/integrations/systems/{id}/secret")
+def rotate_system_secret(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
+    """Make a new signing secret. The old one stops working at once."""
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    sys_obj = _own_system(db, session["org_id"], id)
+    sys_obj.signing_secret = secrets.token_hex(32)
+    db.commit()
+    log_audit(db, session["org_id"], "system_secret_rotated", "system", id, session["user_id"], {"name": sys_obj.name},
+              request.client.host if request.client else None)
+    return RedirectResponse(url=f"/integrations/systems/edit/{id}?rotated=1#signing", status_code=303)
+
+
+@router.post("/integrations/systems/{id}/test")
+def test_system_call(id: int, request: Request, db: Session = Depends(get_db), ctx: Ctx = Depends(require("integrations.manage"))):
+    """Send a signed test call to the system's address and show what came back."""
+    from urllib.parse import urlencode
+
+    from app.enterprise import send_test_call
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    sys_obj = _own_system(db, session["org_id"], id)
+    result = send_test_call(sys_obj)
+    log_audit(db, session["org_id"], "system_test_call", "system", id, session["user_id"],
+              {"ok": result["ok"], "code": result["code"]}, request.client.host if request.client else None)
+    query = {"test": "ok" if result["ok"] else "failed"}
+    if result["code"]:
+        query["code"] = str(result["code"])
+    if result["why"]:
+        query["why"] = result["why"]
+    return RedirectResponse(url=f"/integrations/systems/edit/{id}?{urlencode(query)}#signing", status_code=303)
 
 @router.post("/integrations/systems/edit/{id}")
 def handle_edit_system(

@@ -337,11 +337,17 @@ def retention_clock(record: DataRecord, trigger: str, today: date = None, due_so
 
 # ── Disposal Dispatch (E3) ──
 
-def queue_disposal_dispatch(db: Session, record_id: int, method: str):
-    """E3: queue outbound disposal instructions to connected systems and dispatch immediately."""
+def queue_disposal_dispatch(db: Session, record_id: int, method: str, reference: str = None):
+    """E3: queue outbound disposal instructions to connected systems and dispatch immediately.
+
+    ``reference`` is the record's reference as the customer's system knows it. Anonymising
+    replaces the reference inside SafeData before this runs, so the caller passes the
+    original; without it the customer's system would be told about ANONYMISED-<id>.
+    """
     record = db.query(DataRecord).filter(DataRecord.id == record_id).first()
     if not record:
         return
+    ref = reference or record.record_reference
 
     systems = db.query(ConnectedSystem).filter(
         ConnectedSystem.organization_id == record.organization_id,
@@ -355,16 +361,19 @@ def queue_disposal_dispatch(db: Session, record_id: int, method: str):
                 record_id=record.id,
                 system_id=sys.id,
                 dispatch_type=method,
-                external_ref=record.record_reference,
+                external_ref=ref,
                 endpoint_url=sys.base_url,
                 status="pending",
-                payload=json.dumps({
-                    "action": method,
-                    "record_reference": record.record_reference,
-                    "external_ref": record.record_reference
-                }),
             )
             db.add(dispatch)
+            db.flush()  # the id goes in the body, so a receiver can spot a repeat
+            dispatch.payload = json.dumps({
+                "action": method,
+                "record_reference": ref,
+                "external_ref": ref,
+                "dispatch_id": dispatch.id,
+                "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            })
     db.commit()
 
     # Trigger immediate outbound HTTP POST dispatch
@@ -503,6 +512,7 @@ def execute_disposal(
             return True
 
         _now = datetime.now(timezone.utc).replace(tzinfo=None)
+        original_reference = record.record_reference  # anonymising overwrites it below
         if method == "anonymise":
             record.status = "disposed"
             record.disposed_at = _now
@@ -526,7 +536,7 @@ def execute_disposal(
                   record.id, actor_id, {"method": method}, ip_address)
 
         # Outbound disposal dispatch: queue outbound disposal instructions to connected systems
-        queue_disposal_dispatch(db, record.id, method)
+        queue_disposal_dispatch(db, record.id, method, reference=original_reference)
 
         return True
     except Exception:

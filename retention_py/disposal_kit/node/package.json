@@ -1,0 +1,10 @@
+{
+  "name": "safedata-disposal-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Receive SafeData's signed disposal calls in your own system.",
+  "main": "safedata-disposal.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test", "start": "node example-server.js" },
+  "license": "UNLICENSED"
+}
