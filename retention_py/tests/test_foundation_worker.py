@@ -84,6 +84,7 @@ def test_registry_names():
         "retention",
         "housekeeping",
         "backup",
+        "restore_drill",
         "dispatch",
         "intake",
         "consent_retry",

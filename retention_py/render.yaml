@@ -23,6 +23,7 @@ services:
       - fromGroup: safedata-secrets
       - { key: APP_ENV, value: production }
       - { key: BACKUP_ENCRYPTION_KEY, sync: false }
+      - { key: RESTORE_DRILL_DATABASE_URL, sync: false }  # an empty scratch database for the weekly restore drill
       - { key: APP_URL, value: https://safedata.3consult-ng.com }
       - { key: ALLOWED_HOSTS, value: safedata.3consult-ng.com }
       - { key: TRUSTED_PROXIES, sync: false }
