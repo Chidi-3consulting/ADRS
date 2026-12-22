@@ -10,7 +10,7 @@
 <div class="api">
 <p>Your systems tell SafeData about the records they hold, and SafeData works out when each one is due to go. All calls take and return JSON at <code>{{ app_url }}/api/v1</code>.</p>
 <nav aria-label="On this page" class="small mb-4">
-  <a href="#keys">Keys</a> · <a href="#limits">Limits</a> · <a href="#ingest">Add records</a> · <a href="#consent">Consent withdrawn</a> · <a href="#terminate">Relationship ended</a> · <a href="#disposed">Record deleted</a> · <a href="#read">Read</a> · <a href="#errors">Errors</a>
+  <a href="#keys">Keys</a> · <a href="#limits">Limits</a> · <a href="#ingest">Add records</a> · <a href="#consent">Consent withdrawn</a> · <a href="#terminate">Relationship ended</a> · <a href="#disposed">Record deleted</a> · <a href="#read">Read</a> · <a href="#disposal-calls">Disposal calls to your systems</a> · <a href="#errors">Errors</a>
 </nav>
 
 <h2 class="h5 fw-bold" id="keys">Get a key</h2>
@@ -82,6 +82,37 @@ X-API-Key: SafeData_k1_YOUR_KEY</pre>
     <tr><td><code>GET /api/v1/audit/verify</code></td><td>Whether your audit trail's signed chain is intact, for your evidence file.</td></tr>
   </tbody>
 </table></div>
+
+<h2 class="h5 fw-bold" id="disposal-calls">Disposal calls to your systems</h2>
+<p>The calls above go from your systems to SafeData. This one goes the other way. When SafeData disposes of a record, it posts a signed call to every active connected system that has an address, so each system can delete, anonymise or archive its own copy.</p>
+<pre>POST &lt;the address saved on the connected system&gt;
+Content-Type: application/json
+X-SafeData-Signature: &lt;hex HMAC-SHA256 of the raw body, keyed with the system's signing secret&gt;
+
+{"action": "delete", "record_reference": "CUST-1042", "external_ref": "CUST-1042",
+ "dispatch_id": 381, "created_at": "2027-01-04T09:12:00+00:00"}</pre>
+<ul>
+  <li><code>action</code> is <code>delete</code>, <code>anonymise</code> or <code>archive</code>, following the record's category. A test call from the system's page sends <code>ping</code>.</li>
+  <li><code>record_reference</code> is your own reference for the record. For <code>anonymise</code> it is still the original, so you can find the row.</li>
+  <li><code>dispatch_id</code> stays the same when a call is repeated.</li>
+</ul>
+<h3 class="h6 fw-bold">Check the signature</h3>
+<p>Each connected system has its own signing secret, shown on its page under <b>Integrations → Connected systems</b>. Work out the HMAC-SHA256 of the raw request body with that secret and compare it with the header, in constant time, before you act. Use the bytes as they arrived: re-encoding the JSON changes them.</p>
+<pre>import hashlib, hmac
+
+def is_from_safedata(secret: str, raw_body: bytes, signature: str) -> bool:
+    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature or "")</pre>
+<h3 class="h6 fw-bold">Answer</h3>
+<p>Answer with any 2xx once the work is done, and SafeData marks the disposal confirmed. Anything else, or no answer within {{ disposal_timeout }} seconds, and SafeData tries again about every {{ disposal_retry_minutes }} minutes, {{ disposal_tries }} tries in all. After the last one it tells your administrators and data protection officer. A repeat must be safe, so treat a record you no longer have as done.</p>
+<p>SafeData only calls public addresses and does not follow redirects. Press <b>Send a test call</b> on the system's page to check your receiver.</p>
+<h3 class="h6 fw-bold">The disposal kit</h3>
+<p>A small receiver that checks the signature and calls your own delete, anonymise and archive functions. Neither version needs extra packages.</p>
+<ul>
+  <li>Python 3.9 or newer: <a href="/developers/kit/safedata_disposal.py">safedata_disposal.py</a> and an <a href="/developers/kit/example_server.py">example server</a></li>
+  <li>Node 18 or newer: <a href="/developers/kit/safedata-disposal.js">safedata-disposal.js</a> and an <a href="/developers/kit/example-server.js">example server</a></li>
+  <li>Set-up steps: <a href="/developers/kit/README.md">README.md</a></li>
+</ul>
 
 <h2 class="h5 fw-bold" id="errors">Errors</h2>
 <p>An error answers with a status code and <code>{"detail": "…"}</code> in plain words.</p>
