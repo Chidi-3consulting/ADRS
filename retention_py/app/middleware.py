@@ -218,6 +218,7 @@ PUBLIC_PATHS = (
     "/signup", "/legal", "/healthz", "/health", "/verify_email", "/sso/",
     "/invite/accept", "/domains/verify", "/static/", "/api/", "/openapi.json",
     "/api/docs", "/api/redoc", "/webhooks/", "/landing", "/faq", "/contact", "/security", "/.well-known/",
+    "/status", "/status.json", "/developers",  # status page and API reference: nothing about a user
     # The installable app (app/routes/installable.py): needed before sign-in, and none of them
     # holds anything about a user.
     "/manifest.webmanifest", "/sw.js", "/offline",

@@ -1,0 +1,103 @@
+{% extends "site/_page.html" %}
+{% block page %}
+<style nonce="{{ csp_nonce }}">
+  .api pre { background: var(--sd-gray-50, #f8f9fa); border: 1px solid var(--sd-gray-200, #e9ecef); border-radius: 8px; padding: 12px 14px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .api code { font-size: .9em; }
+  .api table { font-size: 14px; }
+  .api h2 { margin-top: 2rem; }
+  .api h3 { margin-top: 1.5rem; }
+</style>
+<div class="api">
+<p>Your systems tell SafeData about the records they hold, and SafeData works out when each one is due to go. All calls take and return JSON at <code>{{ app_url }}/api/v1</code>.</p>
+<nav aria-label="On this page" class="small mb-4">
+  <a href="#keys">Keys</a> · <a href="#limits">Limits</a> · <a href="#ingest">Add records</a> · <a href="#consent">Consent withdrawn</a> · <a href="#terminate">Relationship ended</a> · <a href="#disposed">Record deleted</a> · <a href="#read">Read</a> · <a href="#errors">Errors</a>
+</nav>
+
+<h2 class="h5 fw-bold" id="keys">Get a key</h2>
+<p>An administrator opens <b>Integrations</b>, adds the system that will call SafeData, then creates a key for it under <b>API keys</b>. The key is shown once: copy it and keep it on your server, never in a web page or a mobile app. A key belongs to one organisation and sees only its records. Revoke it on the same page if it leaks.</p>
+<p>Send the key with every call, in either header:</p>
+<pre>Authorization: Bearer SafeData_k1_YOUR_KEY
+X-API-Key: SafeData_k1_YOUR_KEY</pre>
+<p>Each key is given only the permissions it needs:</p>
+<div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th scope="col">Permission</th><th scope="col">Lets the key</th></tr></thead>
+  <tbody>{% for name, what in permissions %}<tr><td><code>{{ name }}</code></td><td>{{ what }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h2 class="h5 fw-bold" id="limits">Limits</h2>
+<ul>
+  <li>Each key has its own limit of calls a minute, {{ rate_default }} unless you set another between {{ rate_range[0] }} and {{ "{:,}".format(rate_range[1]) }} when you create it. Past it, calls get 429.</li>
+  <li>After {{ failed_auth_per_min }} calls with a wrong key from one address in a minute, that address gets 429 for the rest of the minute.</li>
+  <li>A batch holds up to {{ max_batch }} records.</li>
+  <li>A record reference is up to {{ max_ref }} characters; notes up to {{ "{:,}".format(max_text) }}.</li>
+  <li>Dates are written <code>YYYY-MM-DD</code> and are dates in Lagos; none before {{ earliest }}.</li>
+  <li>Records count toward your plan's limit. When it is reached, new records are refused with a message saying so; records already held are not touched.</li>
+</ul>
+
+<h2 class="h5 fw-bold" id="ingest">Add records</h2>
+<p><code>POST /api/v1/ingest</code> · permission <code>ingest</code></p>
+<p>Tell SafeData about one record you hold. SafeData stores your reference to it, never the data itself.</p>
+<div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>record_reference</code></td><td>Yes</td><td>Your own id for the record. Sending the same one again adds nothing and answers <code>duplicate</code>.</td></tr>
+    <tr><td><code>category_id</code></td><td>Yes</td><td>One of your active categories; list them with <code>GET /api/v1/categories</code>. The category decides how long the record is kept.</td></tr>
+    <tr><td><code>collection_date</code></td><td>Yes</td><td>When you collected it. Not in the future.</td></tr>
+    <tr><td><code>data_subject_type</code></td><td>No</td><td>For example <code>customer</code> or <code>employee</code>.</td></tr>
+    <tr><td><code>notes</code></td><td>No</td><td>Free text.</td></tr>
+  </tbody>
+</table></div>
+<pre>curl -X POST {{ app_url }}/api/v1/ingest \
+  -H "Authorization: Bearer $SAFEDATA_API_KEY" -H "Content-Type: application/json" \
+  -d '{"record_reference": "CUST-10442", "category_id": 12, "collection_date": "2026-03-14"}'</pre>
+<p><code>POST /api/v1/ingest/batch</code> takes <code>{"records": [ ... ]}</code> with up to {{ max_batch }} of the same objects. Each is checked on its own: the answer counts the records added (<code>processed</code>) and the duplicates skipped, and lists each rejected one with its position and the reason. The status is <code>partial</code> when any was rejected.</p>
+
+<h2 class="h5 fw-bold" id="consent">Consent withdrawn</h2>
+<p><code>POST /api/v1/consent/signal</code> · permission <code>consent</code></p>
+<p>Send <code>record_reference</code>, and <code>category_id</code> if the same reference is in more than one category. <code>withdrawn_at</code> is optional: a date or an ISO timestamp, and the time of the call when you leave it out. For records whose category keeps them until consent is withdrawn, the clock starts then, and the answer gives each record's new disposal date. A record already disposed, or already withdrawn, is left as it is. An unknown reference answers 404.</p>
+<p>The older <code>POST /api/v1/consent/withdraw</code> does the same and is kept for existing callers; it answers with a <code>Deprecation</code> header.</p>
+
+<h2 class="h5 fw-bold" id="terminate">Relationship ended</h2>
+<p><code>POST /api/v1/records/terminate</code> · permission <code>terminate</code></p>
+<p>Send <code>external_ref</code> (your record reference) and, if it was not today, <code>termination_date</code>, up to a year ahead. For records whose category keeps them until the end of the relationship, the clock starts on that date. Calling it again changes nothing: the first date stands.</p>
+
+<h2 class="h5 fw-bold" id="disposed">Record deleted</h2>
+<p><code>POST /api/v1/records/disposed</code> · permission <code>dispose</code></p>
+<p>Send <code>external_ref</code> once your system has deleted the record. SafeData marks it disposed and records it in the audit trail. It refuses when:</p>
+<ul>
+  <li>disposal is frozen across your organisation (423);</li>
+  <li>the record's category needs two people to approve disposal (409): that is done in SafeData, not through the API.</li>
+</ul>
+<p>Records on legal hold are skipped and counted in <code>skipped_legal_hold</code>.</p>
+
+<h2 class="h5 fw-bold" id="read">Read</h2>
+<p>All need the <code>read</code> permission.</p>
+<div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th scope="col">Call</th><th scope="col">Answers</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /api/v1/records/status?record_reference=…</code></td><td>The record's status, collection date, disposal date and whether it is on legal hold.</td></tr>
+    <tr><td><code>GET /api/v1/categories</code></td><td>Your active categories with their ids and retention periods.</td></tr>
+    <tr><td><code>GET /api/v1/dashboard/metrics</code></td><td>The counts on your dashboard: active, due for review, overdue, on hold, waiting for approval, disposed.</td></tr>
+    <tr><td><code>GET /api/v1/disposal/analytics</code></td><td>Disposals so far, approvals waiting and how long disposal takes.</td></tr>
+    <tr><td><code>GET /api/v1/audit/verify</code></td><td>Whether your audit trail's signed chain is intact, for your evidence file.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 class="h5 fw-bold" id="errors">Errors</h2>
+<p>An error answers with a status code and <code>{"detail": "…"}</code> in plain words.</p>
+<div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>401</td><td>No key, a wrong or revoked key, or an expired key.</td></tr>
+    <tr><td>402</td><td>Your subscription has ended. You can still read; renew to send new data.</td></tr>
+    <tr><td>403</td><td>The key lacks the permission, or your organisation is suspended.</td></tr>
+    <tr><td>404</td><td>No record matched the reference.</td></tr>
+    <tr><td>409</td><td>The record needs two-person approval to be disposed.</td></tr>
+    <tr><td>422</td><td>A field is missing or wrong; the detail names it.</td></tr>
+    <tr><td>423</td><td>Disposal is frozen across your organisation.</td></tr>
+    <tr><td>429</td><td>Too many calls this minute. Wait and try again.</td></tr>
+  </tbody>
+</table></div>
+<p class="small text-muted mb-0">Every call made with a key is listed under <b>API Logs</b> on the Integrations page. Questions: <a href="mailto:{{ legal.SUPPORT_EMAIL }}">{{ legal.SUPPORT_EMAIL }}</a>. Is something not working? See the <a href="/status">status page</a>.</p>
+</div>
+{% endblock %}
