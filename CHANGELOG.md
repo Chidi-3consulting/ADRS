@@ -12,6 +12,9 @@ every pull request.
   plan and adds a month or a year. Receipts can be printed. Nothing renews by itself: Owners
   are reminded seven days before the end; then the subscription is past due (everything
   works) and, 14 days later, cancelled (locked until renewed). Off until the keys are set.
+- Fixed: on PostgreSQL, sending an alert to a role (escalations, approvals needed, quarterly
+  reviews, audit-chain alerts) failed, because it compared whole user rows that hold JSON. The
+  retention run stopped there for that organisation. It now looks up the people by id.
 - A weekly restore drill: the worker restores the newest backup into a scratch database and
   checks row counts and every audit chain, once `RESTORE_DRILL_DATABASE_URL` is set. It never
   empties a database it did not mark as its own.
