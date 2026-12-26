@@ -26,5 +26,5 @@
   </div>
   {% endif %}
 </div>
-<p class="small text-muted mt-4 mb-0">{{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}.</p>
+<p class="small text-muted mt-4 mb-0">{{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}{% if legal.COMPANY_ADDRESS %}, {{ legal.COMPANY_ADDRESS }}{% endif %}{% if legal.COMPANY_RC_NUMBER %} · RC {{ legal.COMPANY_RC_NUMBER }}{% endif %}.</p>
 {% endblock %}

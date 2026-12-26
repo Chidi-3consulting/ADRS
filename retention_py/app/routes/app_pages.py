@@ -1287,6 +1287,9 @@ def billing_receipt(payment_id: int, request: Request, db: Session = Depends(get
     plan = next((p for p in pricing.PLANS if p.key == row.plan_key), None)
     seller = [line.strip() for line in (os.environ.get("BILLING_SELLER_DETAILS") or "").replace("\\n", "\n").splitlines()
               if line.strip()]
+    if not seller:  # the registered details from COMPANY_* (app.core.legal)
+        from app.core import legal as _legal
+        seller = _legal.seller_lines()
     return templates.TemplateResponse(request=request, name="billing_receipt.html", context=_ctx(session, labels, {
         "page_title": "Receipt",
         "active_nav": "billing",

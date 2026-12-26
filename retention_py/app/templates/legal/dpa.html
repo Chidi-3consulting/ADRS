@@ -34,7 +34,7 @@ to support or run the service have it.</p>
   <li>role-based access by group, company and department; two-factor sign-in required for administrators;
     single sign-on with Microsoft Entra ID and Google;</li>
   <li>an append-only audit log, hash-chained and signed with a key held outside the database, checked daily;</li>
-  <li>daily backups kept 30 days, with restore tests; hosting in the EU (Frankfurt);</li>
+  <li>daily backups kept 30 days, with restore tests; hosting in {{ legal.HOSTING_LOCATION }};</li>
   <li>dependency and secret scanning on every change; error reports with personal data removed.</li>
 </ul>
 
@@ -68,7 +68,7 @@ documentation and the results of independent tests. The Controller may audit, at
 than once a year unless a regulator requires it or after a breach.</p>
 
 <h2 class="h5 fw-bold mt-4">11. International transfers</h2>
-<p>Data is hosted in the European Union. Transfers outside the country of the Controller or the EU use a lawful
+<p>Data is hosted in {{ legal.HOSTING_LOCATION }}. Transfers outside the country of the Controller or the hosting country use a lawful
 mechanism, such as an adequacy decision or the standard contractual clauses, which the parties incorporate by
 reference where needed.</p>
 
