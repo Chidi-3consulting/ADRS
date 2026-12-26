@@ -136,13 +136,18 @@ def notify_role(
     for r in roles:
         wanted |= {"admin": {"owner", "admin"}, "dpo": {"privacy_officer"}}.get(r, {r})
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    users = db.query(User).join(Membership, Membership.user_id == User.id).filter(
+    # The people's ids first, then the people: users has JSON columns, and PostgreSQL cannot
+    # compare JSON, so SELECT DISTINCT over whole user rows fails there.
+    holder_ids = db.query(Membership.user_id).filter(
         Membership.organization_id == org_id,
         Membership.role.in_(sorted(wanted)),
         (Membership.expires_at.is_(None)) | (Membership.expires_at > now),
+    )
+    users = db.query(User).filter(
+        User.id.in_(holder_ids),
         User.is_active == True,
         User.deleted_at == None,
-    ).execution_options(skip_tenant_filter=True).distinct().all()
+    ).execution_options(skip_tenant_filter=True).order_by(User.id).all()
 
     count = 0
     for u in users:
