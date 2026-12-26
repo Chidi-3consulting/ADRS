@@ -6,6 +6,9 @@ every pull request.
 
 ## Unreleased
 
+- Fixed: on PostgreSQL, sending an alert to a role (escalations, approvals needed, quarterly
+  reviews, audit-chain alerts) failed, because it compared whole user rows that hold JSON. The
+  retention run stopped there for that organisation. It now looks up the people by id.
 - A weekly restore drill: the worker restores the newest backup into a scratch database and
   checks row counts and every audit chain, once `RESTORE_DRILL_DATABASE_URL` is set. It never
   empties a database it did not mark as its own.
