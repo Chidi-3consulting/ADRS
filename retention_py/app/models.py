@@ -31,6 +31,11 @@ class Organization(Base):
     subscription_status = Column(Enum("trial", "active", "past_due", "cancelled"), default="trial", nullable=False)
     billing_email = Column(String(255), nullable=True)
     last_payment_at = Column(DateTime, nullable=True)
+    # Paid online (app/core/payments.py): the subscription runs to paid_through; the worker marks it
+    # past due after that and cancels it SAFEDATA_PAYMENT_GRACE_DAYS later. NULL = not paid online.
+    paid_through = Column(DateTime, nullable=True)
+    billing_period = Column(String(10), nullable=True)  # monthly or yearly, the last one paid for
+    renewal_notice_for = Column(DateTime, nullable=True)  # the paid_through the reminder went out for
     paystack_customer_code = Column(String(100), nullable=True)
     enterprise_licence_key = Column(String(64), nullable=True)
     trial_ends_at = Column(DateTime, nullable=True)
@@ -496,10 +501,19 @@ class PaymentTransaction(Base):
     currency = Column(String(3), default="NGN", nullable=False)
     plan_tier = Column(Enum("core", "enterprise"), nullable=False)
     status = Column(Enum("pending", "success", "failed"), default="pending", nullable=False)
-    provider = Column(String(32), default="paystack", nullable=False)
+    provider = Column(String(32), default="flutterwave", nullable=False)
     provider_data = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
     completed_at = Column(DateTime, nullable=True)
+    # What the payment buys (app/core/payments.py). amount_kobo is the amount in the currency's
+    # smallest unit (kobo for NGN, cents for USD).
+    plan_key = Column(String(20), nullable=True)
+    period = Column(String(10), nullable=True)
+    period_start = Column(DateTime, nullable=True)
+    period_end = Column(DateTime, nullable=True)
+    flutterwave_id = Column(String(40), unique=True, nullable=True)
+    method = Column(String(40), nullable=True)
+    created_by = Column(Integer, nullable=True)
 
 class OrganizationInvitation(Base):
     __tablename__ = "organization_invitations"

@@ -11,7 +11,7 @@
 ## Governance and legal readiness
 
 - Decide who owns the product IP, the commercial operation, and any future customer data responsibilities.
-- Confirm the company structure for payments: launch on Paystack for Nigerian and African transactions, while evaluating UK limited company or Merchant of Record options for Stripe and international billing.
+- Payments: SafeData takes payment through 3Consulting's Flutterwave account (naira in Nigeria, US dollars elsewhere). Set `FLUTTERWAVE_SECRET_KEY` and `FLUTTERWAVE_WEBHOOK_HASH`, test with a `FLWSECK_TEST-` key, then switch to the live key. A UK company or a Merchant of Record for other currencies can still be weighed later.
 - Confirm whether a standalone domain should be registered now and whether the launch domain remains safedata.3consult-ng.com or moves later.
 - Prepare a support policy: email support with one-business-day response, with customer-approved access only for genuine support scenarios.
 - Set the customer promise clearly: no data hostage model, no hidden lockout after grace period, export and approval remain available in read-only mode.

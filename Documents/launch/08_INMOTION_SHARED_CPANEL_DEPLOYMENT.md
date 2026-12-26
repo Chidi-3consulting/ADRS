@@ -103,7 +103,7 @@ The production process requires at least:
 | `TRUSTED_PROXIES` | Reverse-proxy forwarding trust | Set only if InMotion documents the proxy addresses and app needs them |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Transactional email delivery | Test verification/reset messages; use an approved sender domain |
 
-SMTP sender/reply-to settings can also include `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, `SMTP_SECURE`, and `SMTP_REPLY_TO`. Paystack settings, if enabled for this build, must be listed from the current source/config and configured separately in cPanel; use test credentials until checkout has passed an end-to-end test.
+SMTP sender/reply-to settings can also include `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, `SMTP_SECURE`, and `SMTP_REPLY_TO`. Payment settings are `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_HASH`, `BILLING_SELLER_DETAILS` and `SAFEDATA_PAYMENT_GRACE_DAYS` (see `retention_py/deploy/cpanel/env.example`). In the Flutterwave dashboard, point the webhook at `https://safedata.3consult-ng.com/webhooks/flutterwave` with the same secret hash. Use a `FLWSECK_TEST-` key until a test payment has gone all the way through.
 
 Production startup intentionally fails without a secret key, a valid backup-encryption key, PostgreSQL, and configured S3 credentials. Do not disable these guards to get a green page.
 

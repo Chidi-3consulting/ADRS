@@ -120,6 +120,13 @@ def _restore_drill(db: Session) -> dict:
     return {"key": report["key"], "tables": len(report["tables"]), "audit_chain_ok": True}
 
 
+def _subscriptions(db: Session) -> dict:
+    """Subscriptions paid online: remind before they end, then past due, then cancelled."""
+    from app.core.payments import sweep
+
+    return sweep(db)
+
+
 def _email(db: Session) -> dict:
     """Send queued mail the page threads could not, and clear out old finished rows."""
     from app.helpers import deliver_due_emails
@@ -138,4 +145,5 @@ JOBS: list[Job] = [
     Job("audit_chain", 21600, _audit_chain),
     Job("purge_closed_organizations", 86400, _purge_closed),
     Job("email", 60, _email),
+    Job("subscriptions", 3600, _subscriptions),
 ]

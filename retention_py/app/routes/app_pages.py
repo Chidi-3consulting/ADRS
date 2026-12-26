@@ -1174,13 +1174,127 @@ def view_billing(request: Request, db: Session = Depends(get_db), ctx: Ctx = Dep
     labels = get_country_regulation_labels(session.get("country", "OTHER"))
 
     org = db.query(Organization).filter(Organization.id == org_id).first()
+    from app.core import flutterwave, payments
+    from app.core.clock import utcnow
+    from app.models import PaymentTransaction
 
+    charges = []
+    for q in pricing.quotes(org.country if org else None):
+        if q.plan.custom or org is None:
+            continue
+        charges.append({"plan": q.plan, "monthly": payments.charge_for(org, q.plan.key, "monthly"),
+                        "yearly": payments.charge_for(org, q.plan.key, "yearly")})
+    paid = (db.query(PaymentTransaction).filter(PaymentTransaction.organization_id == org_id,
+                                                PaymentTransaction.status == "success")
+            .order_by(PaymentTransaction.completed_at.desc()).limit(24).all())
+    trial_days = None
+    if org is not None and org.trial_ends_at is not None:
+        trial_days = max(0, (org.trial_ends_at - utcnow()).days)
+    state = request.query_params.get("payment", "")
     return templates.TemplateResponse(request=request, name="billing.html", context=_ctx(session, labels, {
         "page_title": "Billing & Subscription",
         "active_nav": "billing",
         "org": org,
         "quotes": pricing.quotes(org.country if org else None),
+        "charges": charges,
+        "payments": paid,
+        "money": payments.money,
+        "pay_online": flutterwave.configured(),
+        "test_mode": flutterwave.test_mode(),
+        "payment_state": state,
+        "payment_message": payments.RESULT_MESSAGES.get(state),
+        "payment_error": payments.REFUSALS.get(request.query_params.get("why", "")) if state == "refused" else None,
+        "trial_days": trial_days,
+        "grace_days": payments.grace_days(),
         **_plan_usage(db, org),
+    }))
+
+
+@router.post("/billing/checkout")
+def billing_checkout(request: Request, plan: str = Form(...), period: str = Form(...), db: Session = Depends(get_db),
+                     ctx: Ctx = Depends(require("billing.manage"))):
+    """Start paying for a plan through Flutterwave: a pending payment, then Flutterwave's page."""
+    from app.config import APP_URL
+    from app.core import payments
+    from app.models import User
+
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    org = db.query(Organization).filter(Organization.id == session["org_id"]).first()
+    user = db.get(User, session["user_id"])
+    try:
+        link = payments.start(db, org, user, plan, period, APP_URL.rstrip("/") + "/billing/flutterwave/return")
+    except payments.PaymentError as exc:
+        return RedirectResponse(url=f"/billing?payment=refused&why={exc.code}", status_code=303)
+    log_audit(db, org.id, "subscription_checkout_started", "organization", org.id, user.id,
+              {"plan": plan, "period": period}, request.client.host if request.client else None)
+    return RedirectResponse(url=link, status_code=303)
+
+
+@router.get("/billing/flutterwave/return")
+def billing_flutterwave_return(request: Request, db: Session = Depends(get_db),
+                               ctx: Ctx = Depends(require("billing.manage"))):
+    """Flutterwave sends the payer back here. The payment is checked with Flutterwave's API."""
+    from app.core import payments
+
+    transaction_id = request.query_params.get("transaction_id", "")
+    if not transaction_id.isdigit():
+        state = "failed" if request.query_params.get("status") == "cancelled" else "error"
+        return RedirectResponse(url=f"/billing?payment={state}", status_code=303)
+    result = payments.record(db, transaction_id)
+    state = result.outcome if result.outcome in payments.RESULT_MESSAGES else "error"
+    return RedirectResponse(url=f"/billing?payment={state}", status_code=303)
+
+
+@router.post("/billing/email")
+def billing_email(request: Request, billing_email: str = Form(""), db: Session = Depends(get_db),
+                  ctx: Ctx = Depends(require("billing.manage"))):
+    """The address receipts and renewal reminders also go to (the Owners always get them)."""
+    import re as _re
+
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    value = (billing_email or "").strip().lower()
+    if value and (len(value) > 254 or not _re.fullmatch(r"[^@\s<>\"']{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}", value)):
+        return RedirectResponse(url="/billing?email=bad", status_code=303)
+    org = db.query(Organization).filter(Organization.id == session["org_id"]).first()
+    org.billing_email = value or None
+    db.commit()
+    log_audit(db, org.id, "billing_email_changed", "organization", org.id, session["user_id"],
+              {"billing_email": org.billing_email}, request.client.host if request.client else None)
+    return RedirectResponse(url="/billing?email=saved", status_code=303)
+
+
+@router.get("/billing/receipts/{payment_id}", response_class=HTMLResponse)
+def billing_receipt(payment_id: int, request: Request, db: Session = Depends(get_db),
+                    ctx: Ctx = Depends(require("billing.manage"))):
+    """A printable receipt for one successful payment of this group."""
+    from app.core import payments
+    from app.models import PaymentTransaction
+
+    session = get_session(request)
+    if not session or "user_id" not in session:
+        return RedirectResponse(url="/login", status_code=303)
+    row = (db.query(PaymentTransaction).filter(PaymentTransaction.id == payment_id,
+                                               PaymentTransaction.organization_id == session["org_id"],
+                                               PaymentTransaction.status == "success").first())
+    if row is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    org = db.query(Organization).filter(Organization.id == session["org_id"]).first()
+    labels = get_country_regulation_labels(session.get("country", "OTHER"))
+    plan = next((p for p in pricing.PLANS if p.key == row.plan_key), None)
+    seller = [line.strip() for line in (os.environ.get("BILLING_SELLER_DETAILS") or "").replace("\\n", "\n").splitlines()
+              if line.strip()]
+    return templates.TemplateResponse(request=request, name="billing_receipt.html", context=_ctx(session, labels, {
+        "page_title": "Receipt",
+        "active_nav": "billing",
+        "org": org,
+        "row": row,
+        "plan": plan,
+        "seller": seller,
+        "amount": payments.money(row.amount_kobo, row.currency),
     }))
 
 

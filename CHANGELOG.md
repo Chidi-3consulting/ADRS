@@ -6,6 +6,12 @@ every pull request.
 
 ## Unreleased
 
+- Paying online: an Owner pays for Starter or Growth, monthly or yearly, on the Billing page
+  through Flutterwave (naira by card, bank transfer or USSD in Nigeria; US dollars by card
+  elsewhere). A payment counts only after Flutterwave's own API confirms it. It activates the
+  plan and adds a month or a year. Receipts can be printed. Nothing renews by itself: Owners
+  are reminded seven days before the end; then the subscription is past due (everything
+  works) and, 14 days later, cancelled (locked until renewed). Off until the keys are set.
 - Fixed: on PostgreSQL, sending an alert to a role (escalations, approvals needed, quarterly
   reviews, audit-chain alerts) failed, because it compared whole user rows that hold JSON. The
   retention run stopped there for that organisation. It now looks up the people by id.

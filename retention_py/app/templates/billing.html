@@ -12,6 +12,20 @@
     </div>
   </div>
 
+  {% if payment_message %}
+    <div class="alert alert-{{ 'success' if payment_state == 'received' else ('warning' if payment_state == 'pending' else 'danger') }} mb-4 rounded-3" role="status">{{ payment_message }}</div>
+  {% elif payment_error %}
+    <div class="alert alert-danger mb-4 rounded-3" role="alert">{{ payment_error }}</div>
+  {% endif %}
+  {% if request.query_params.get('email') == 'saved' %}
+    <div class="alert alert-success mb-4 rounded-3" role="status">Saved. Receipts and renewal reminders go to your Owners{% if org and org.billing_email %} and to {{ org.billing_email }}{% endif %}.</div>
+  {% elif request.query_params.get('email') == 'bad' %}
+    <div class="alert alert-danger mb-4 rounded-3" role="alert">Give one email address, like accounts@yourcompany.com.</div>
+  {% endif %}
+  {% if pay_online and test_mode %}
+    <div class="alert alert-warning mb-4 rounded-3" role="status">Flutterwave is in test mode on this server: no real money moves.</div>
+  {% endif %}
+
   {% if request.query_params.get('trial_expired') %}
     <div class="alert alert-danger d-flex align-items-center mb-4 rounded-3 shadow-sm border-0">
       <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
@@ -57,11 +71,20 @@
             <dt class="col-sm-4 text-muted mb-3">Licensed Domain</dt>
             <dd class="col-sm-8 mb-3 font-mono">@{{ org.primary_domain if org else 'None' }}</dd>
 
-            <dt class="col-sm-4 text-muted mb-3">Billing Email</dt>
-            <dd class="col-sm-8 mb-3">{{ org.billing_email or 'Not configured' }}</dd>
+            <dt class="col-sm-4 text-muted mb-3">Billing email</dt>
+            <dd class="col-sm-8 mb-3">
+              <form method="post" action="/billing/email" class="d-flex gap-2">
+                {{ csrf_field | safe }}
+                <label for="billing-email" class="visually-hidden">Billing email</label>
+                <input id="billing-email" type="email" name="billing_email" maxlength="254" autocomplete="email"
+                  value="{{ org.billing_email or '' }}" placeholder="accounts@yourcompany.com" class="form-control form-control-sm">
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Save</button>
+              </form>
+              <div class="small text-muted mt-1">Receipts and reminders always go to your Owners; add one more address if you like.</div>
+            </dd>
 
-            <dt class="col-sm-4 text-muted mb-3">Last Renewal</dt>
-            <dd class="col-sm-8 mb-3 font-mono">{{ org.last_payment_at.strftime('%d %b %Y') if org and org.last_payment_at else 'Active Trial' }}</dd>
+            <dt class="col-sm-4 text-muted mb-3">Paid until</dt>
+            <dd class="col-sm-8 mb-3 font-mono">{% if org and org.paid_through %}{{ org.paid_through.strftime('%d %b %Y') }}{% if org.billing_period %} ({{ org.billing_period }}){% endif %}{% elif org and org.last_payment_at %}{{ org.last_payment_at.strftime('%d %b %Y') }}{% else %}Not paid yet{% endif %}</dd>
 
             <dt class="col-sm-4 text-muted mb-0">Tenant Provisioned</dt>
             <dd class="col-sm-8 mb-0 font-mono text-muted">{{ org.created_at.strftime('%d %b %Y') if org and org.created_at else 'None' }}</dd>
@@ -96,7 +119,8 @@
         <div class="card-body p-4 text-center">
           <h2 class="h5 text-dark mb-1 fw-bold">Plans for your organisation</h2>
           <p class="text-muted small mb-3">Every plan has every feature. Prices follow the country of your workspace
-            ({{ quotes[0].country }}, band {{ quotes[0].band }}); yearly is ten months' price. Online payment opens soon.</p>
+            ({{ quotes[0].country }}, band {{ quotes[0].band }}); yearly is ten months' price.
+            {% if pay_online %}Pay online through Flutterwave{% if charges and charges[0].monthly.currency == 'NGN' %} in naira, by card, bank transfer or USSD{% else %} by card, in US dollars{% endif %}. Nothing renews automatically: we remind you before your time ends.{% else %}Write to us to pay by bank transfer.{% endif %}</p>
           <table class="table table-sm text-start align-middle mb-4">
             <thead><tr><th scope="col">Plan</th><th scope="col">Size</th><th scope="col" class="text-end">Monthly</th><th scope="col" class="text-end">Yearly</th></tr></thead>
             <tbody>
@@ -121,6 +145,31 @@
             <li><i class="bi bi-check-circle-fill text-success me-2"></i> Regulatory export audit packs</li>
           </ul>
 
+          {% if pay_online and charges %}
+          <div class="text-start mb-4" data-testid="pay-buttons">
+            {% for c in charges %}
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 border-top">
+              <div class="fw-semibold">{{ c.plan.name }}{% if org and org.plan == c.plan.key and org.subscription_status in ('active', 'past_due') %} <span class="badge bg-success-subtle text-success-emphasis">your plan</span>{% endif %}</div>
+              <div class="d-flex gap-2">
+                {% for period in ('monthly', 'yearly') %}
+                <form method="post" action="/billing/checkout">
+                  {{ csrf_field | safe }}
+                  <input type="hidden" name="plan" value="{{ c.plan.key }}">
+                  <input type="hidden" name="period" value="{{ period }}">
+                  <button type="submit" class="btn btn-sm {{ 'btn-primary' if period == 'yearly' else 'btn-outline-primary' }}">Pay {{ c[period].display }} {{ 'a month' if period == 'monthly' else 'a year' }}</button>
+                </form>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+            <p class="small text-muted mb-0 mt-2">Enterprise is agreed with you: write to us. If your time is still running, a payment adds to it.</p>
+          </div>
+          {% endif %}
+
+          {% if org and org.subscription_status == 'past_due' %}
+            <div class="alert alert-warning py-2 small mb-3 rounded-3 text-start">Your subscription ended on {{ org.paid_through.strftime('%d %b %Y') if org.paid_through else 'its end date' }}. Everything keeps working for {{ grace_days }} days from then; renew above to keep it that way.</div>
+          {% endif %}
+
           {% if org and org.subscription_status == 'trial' %}
             <div class="alert alert-warning py-2 small mb-0 rounded-3 text-start">
               <i class="bi bi-clock-history me-1"></i> You are currently operating under a trial period ({% if trial_days is not none and trial_days > 0 %}{{ trial_days }} days remaining{% else %}Trial Expired{% endif %}).
@@ -128,6 +177,32 @@
           {% endif %}
         </div>
       </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0 rounded-4 bg-white mb-4 animate-in" aria-labelledby="payments-title">
+    <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+      <h2 id="payments-title" class="h5 fw-bold text-dark mb-0">Payments</h2>
+    </div>
+    <div class="card-body p-4">
+      {% if payments %}
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th scope="col">Paid</th><th scope="col">For</th><th scope="col">Covers</th><th scope="col" class="text-end">Amount</th><th scope="col"><span class="visually-hidden">Receipt</span></th></tr></thead>
+        <tbody>
+        {% for p in payments %}
+          <tr>
+            <td class="font-mono small">{{ p.completed_at.strftime('%d %b %Y') if p.completed_at else '' }}</td>
+            <td>{{ (p.plan_key or '') | capitalize }}{% if p.period %}, {{ p.period }}{% endif %}</td>
+            <td class="small">{% if p.period_start and p.period_end %}{{ p.period_start.strftime('%d %b %Y') }} to {{ p.period_end.strftime('%d %b %Y') }}{% endif %}</td>
+            <td class="text-end font-mono">{{ money(p.amount_kobo, p.currency) }}</td>
+            <td class="text-end"><a href="/billing/receipts/{{ p.id }}" class="small">Receipt</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="small text-muted mb-0">No payments yet.</p>
+      {% endif %}
     </div>
   </div>
 </div>
