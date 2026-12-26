@@ -1,6 +1,6 @@
 {% extends "legal/_doc.html" %}
 {% block doc %}
-<p>These terms are an agreement between {{ legal.COMPANY }} ("3Consulting", "we") and the organisation that opens a
+<p>These terms are an agreement between {{ legal.COMPANY }}{% if legal.COMPANY_RC_NUMBER %} (RC {{ legal.COMPANY_RC_NUMBER }}){% endif %}{% if legal.COMPANY_ADDRESS %}, of {{ legal.COMPANY_ADDRESS }},{% endif %} ("3Consulting", "we") and the organisation that opens a
 SafeData workspace ("the Customer", "you"). The person who accepts them confirms they may bind the Customer.</p>
 
 <h2 class="h5 fw-bold mt-4">1. The service</h2>
@@ -79,5 +79,5 @@ the unused part of any prepaid period.</p>
 dispute by negotiation; failing that, the courts of Lagos State have jurisdiction.</p>
 
 <h2 class="h5 fw-bold mt-4">14. Contact</h2>
-<p>{{ legal.COMPANY }} · <a href="mailto:{{ legal.SUPPORT_EMAIL }}">{{ legal.SUPPORT_EMAIL }}</a></p>
+<p>{{ legal.COMPANY }}{% if legal.COMPANY_ADDRESS %}, {{ legal.COMPANY_ADDRESS }}{% endif %} · <a href="mailto:{{ legal.SUPPORT_EMAIL }}">{{ legal.SUPPORT_EMAIL }}</a></p>
 {% endblock %}

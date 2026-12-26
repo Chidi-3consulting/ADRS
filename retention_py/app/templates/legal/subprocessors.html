@@ -6,7 +6,7 @@
 <table class="table table-sm small align-middle">
   <thead><tr><th>Subprocessor</th><th>What it does</th><th>Where</th></tr></thead>
   <tbody>
-  {% for s in legal.SUBPROCESSORS %}
+  {% for s in legal.subprocessors() %}
     <tr>
       <td class="fw-semibold">{{ s.name }}{% if not s.confirmed %} <span class="badge bg-light text-dark border">to be confirmed</span>{% endif %}</td>
       <td>{{ s.purpose }}</td>

@@ -6,7 +6,7 @@
   </nav>
   <article class="card shadow-sm border-0 p-4 p-md-5 legal-doc">
     <h1 class="h3 fw-bold mb-1">{{ doc_title }}</h1>
-    <p class="text-muted small mb-4">Version {{ legal.LEGAL_VERSION }} · {{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}</p>
+    <p class="text-muted small mb-4">Version {{ legal.LEGAL_VERSION }} · {{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}{% if legal.COMPANY_RC_NUMBER %} · RC {{ legal.COMPANY_RC_NUMBER }}{% endif %}</p>
     {% if draft %}
     <div class="alert alert-warning small" role="note">
       <strong>Draft for legal review.</strong> This document is being reviewed by counsel and may change before

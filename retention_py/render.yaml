@@ -26,7 +26,24 @@ services:
       - { key: RESTORE_DRILL_DATABASE_URL, sync: false }  # an empty scratch database for the weekly restore drill
       - { key: FLUTTERWAVE_SECRET_KEY, sync: false }  # from 3Consulting's Flutterwave dashboard; empty = no Pay buttons
       - { key: FLUTTERWAVE_WEBHOOK_HASH, sync: false }  # the webhook's secret hash, set the same in Flutterwave
-      - { key: BILLING_SELLER_DETAILS, sync: false }  # 3Consulting's name, address, RC and TIN, printed on receipts
+      - { key: BILLING_SELLER_DETAILS, sync: false }  # optional; empty = built from COMPANY_* below
+      # 3Consulting's details and providers (app/core/legal.py); `python -m app.core.golive` lists what is unset
+      - { key: COMPANY_LEGAL_NAME, sync: false }
+      - { key: COMPANY_RC_NUMBER, sync: false }
+      - { key: COMPANY_ADDRESS, sync: false }
+      - { key: COMPANY_TIN, sync: false }
+      - { key: SUPPORT_EMAIL, sync: false }
+      - { key: PRIVACY_EMAIL, sync: false }
+      - { key: SECURITY_EMAIL, sync: false }
+      - { key: DPO_NAME, sync: false }
+      - { key: NDPC_REGISTRATION_NUMBER, sync: false }
+      - { key: HOSTING_PROVIDER, sync: false }
+      - { key: HOSTING_PROVIDER_LOCATION, sync: false }
+      - { key: BACKUP_PROVIDER, sync: false }
+      - { key: BACKUP_PROVIDER_LOCATION, sync: false }
+      - { key: EMAIL_PROVIDER, sync: false }
+      - { key: EMAIL_PROVIDER_LOCATION, sync: false }
+      - { key: LEGAL_DOCS_REVIEWED, sync: false }
       - { key: APP_URL, value: https://safedata.3consult-ng.com }
       - { key: ALLOWED_HOSTS, value: safedata.3consult-ng.com }
       - { key: TRUSTED_PROXIES, sync: false }

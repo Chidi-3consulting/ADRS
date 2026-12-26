@@ -5,8 +5,11 @@ website. It does not cover the data customers put into their workspaces: for tha
 and we act on its instructions under the <a href="/legal/dpa">Data Processing Agreement</a>.</p>
 
 <h2 class="h5 fw-bold mt-4">1. Who we are</h2>
-<p>{{ legal.COMPANY }}, {{ legal.COMPANY_COUNTRY }}, is the controller of the data described here. Contact our data
-protection officer at <a href="mailto:{{ legal.PRIVACY_EMAIL }}">{{ legal.PRIVACY_EMAIL }}</a>.</p>
+<p>{{ legal.COMPANY }}, a company registered in {{ legal.COMPANY_COUNTRY }}{% if legal.COMPANY_RC_NUMBER %} with RC number
+{{ legal.COMPANY_RC_NUMBER }}{% endif %}{% if legal.COMPANY_ADDRESS %}, at {{ legal.COMPANY_ADDRESS }}{% endif %}, is the controller of the data
+described here. Contact our data protection officer{% if legal.DPO_NAME %}, {{ legal.DPO_NAME }},{% endif %} at
+<a href="mailto:{{ legal.PRIVACY_EMAIL }}">{{ legal.PRIVACY_EMAIL }}</a>.{% if legal.NDPC_NUMBER %} We are registered with the
+Nigeria Data Protection Commission under number {{ legal.NDPC_NUMBER }}.{% endif %}</p>
 
 <h2 class="h5 fw-bold mt-4">2. What we collect and why</h2>
 <div class="table-responsive">
@@ -31,8 +34,8 @@ protection officer at <a href="mailto:{{ legal.PRIVACY_EMAIL }}">{{ legal.PRIVAC
 protect the data, and authorities where the law requires it.</p>
 
 <h2 class="h5 fw-bold mt-4">4. Where it is kept</h2>
-<p>SafeData runs in the European Union (Frankfurt, Germany). Where data moves between countries, including between
-Nigeria and the EU, we rely on adequacy decisions or standard contractual clauses, as the Nigeria Data Protection
+<p>SafeData runs in {{ legal.HOSTING_LOCATION }}. Where data moves between countries, including between
+Nigeria and that country, we rely on adequacy decisions or standard contractual clauses, as the Nigeria Data Protection
 Act 2023 and the GDPR require.</p>
 
 <h2 class="h5 fw-bold mt-4">5. How long we keep it</h2>

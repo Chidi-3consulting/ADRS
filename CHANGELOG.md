@@ -6,6 +6,12 @@ every pull request.
 
 ## Unreleased
 
+- Ready for go-live: 3Consulting's registered name, RC number, address, TIN, contact addresses
+  and data providers are server settings, shown on the legal pages, the contact page and
+  receipts, so no template is edited by hand. The subprocessors page and the hosting place
+  named in the privacy notice and DPA follow the same settings; Sentry is listed only when
+  error reports are on, and Flutterwave is now confirmed. `python -m app.core.golive` lists
+  what is still unset, and `Documents/launch/09_GO_LIVE.md` explains each item. (#14)
 - Paying online: an Owner pays for Starter or Growth, monthly or yearly, on the Billing page
   through Flutterwave (naira by card, bank transfer or USSD in Nigeria; US dollars by card
   elsewhere). A payment counts only after Flutterwave's own API confirms it. It activates the
