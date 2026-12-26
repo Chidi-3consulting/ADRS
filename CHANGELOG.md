@@ -6,6 +6,12 @@ every pull request.
 
 ## Unreleased
 
+- Paying online: an Owner pays for Starter or Growth, monthly or yearly, on the Billing page
+  through Flutterwave (naira by card, bank transfer or USSD in Nigeria; US dollars by card
+  elsewhere). A payment counts only after Flutterwave's own API confirms it. It activates the
+  plan and adds a month or a year. Receipts can be printed. Nothing renews by itself: Owners
+  are reminded seven days before the end; then the subscription is past due (everything
+  works) and, 14 days later, cancelled (locked until renewed). Off until the keys are set.
 - A weekly restore drill: the worker restores the newest backup into a scratch database and
   checks row counts and every audit chain, once `RESTORE_DRILL_DATABASE_URL` is set. It never
   empties a database it did not mark as its own.

@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{% block content %}
+<style nonce="{{ csp_nonce }}">
+  @media print { .sd-no-print, nav, aside, header { display: none !important; } .sd-receipt { box-shadow: none !important; border: 0 !important; } }
+</style>
+<div class="container-fluid px-0" style="max-width: 720px;">
+  <p class="sd-no-print mb-3"><a href="/billing" class="small"><i class="bi bi-arrow-left"></i> Billing</a></p>
+  <article class="sd-receipt card shadow-sm border-0 rounded-4 bg-white" aria-labelledby="receipt-title">
+    <div class="card-body p-4">
+      <div class="d-flex justify-content-between flex-wrap gap-3 mb-4">
+        <div>
+          <h1 id="receipt-title" class="h4 fw-bold mb-1">Receipt</h1>
+          <div class="small text-muted">Reference {{ row.reference }}</div>
+          <div class="small text-muted">Paid {{ row.completed_at.strftime('%d %B %Y') if row.completed_at else '' }}{% if row.method %} by {{ row.method | replace('_', ' ') }}{% endif %} through Flutterwave</div>
+        </div>
+        <div class="small text-sm-end">
+          {% if seller %}{% for line in seller %}<div>{{ line }}</div>{% endfor %}{% else %}<div class="fw-semibold">3Consulting Limited</div><div class="text-muted">SafeData</div>{% endif %}
+        </div>
+      </div>
+      <p class="mb-3">Received from <b>{{ org.name }}</b>{% if org.billing_email %} ({{ org.billing_email }}){% endif %}.</p>
+      <table class="table mb-0">
+        <thead><tr><th scope="col">Description</th><th scope="col" class="text-end">Amount</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>SafeData {{ plan.name if plan else (row.plan_key or '') | capitalize }}, {{ row.period or 'monthly' }}{% if row.period_start and row.period_end %}: {{ row.period_start.strftime('%d %b %Y') }} to {{ row.period_end.strftime('%d %b %Y') }}{% endif %}</td>
+            <td class="text-end font-mono">{{ amount }}</td>
+          </tr>
+          <tr><th scope="row">Total paid</th><th class="text-end font-mono">{{ amount }}</th></tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+  <div class="sd-no-print mt-3"><button type="button" id="print-receipt" class="btn btn-outline-secondary btn-sm">Print or save as PDF</button></div>
+</div>
+<script nonce="{{ csp_nonce }}">document.getElementById('print-receipt').addEventListener('click', function () { window.print(); });</script>
+{% endblock %}

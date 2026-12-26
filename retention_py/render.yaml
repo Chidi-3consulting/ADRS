@@ -24,6 +24,9 @@ services:
       - { key: APP_ENV, value: production }
       - { key: BACKUP_ENCRYPTION_KEY, sync: false }
       - { key: RESTORE_DRILL_DATABASE_URL, sync: false }  # an empty scratch database for the weekly restore drill
+      - { key: FLUTTERWAVE_SECRET_KEY, sync: false }  # from 3Consulting's Flutterwave dashboard; empty = no Pay buttons
+      - { key: FLUTTERWAVE_WEBHOOK_HASH, sync: false }  # the webhook's secret hash, set the same in Flutterwave
+      - { key: BILLING_SELLER_DETAILS, sync: false }  # 3Consulting's name, address, RC and TIN, printed on receipts
       - { key: APP_URL, value: https://safedata.3consult-ng.com }
       - { key: ALLOWED_HOSTS, value: safedata.3consult-ng.com }
       - { key: TRUSTED_PROXIES, sync: false }

@@ -91,6 +91,7 @@ def test_registry_names():
         "audit_chain",
         "purge_closed_organizations",
         "email",
+        "subscriptions",
     }
 
 

@@ -58,8 +58,8 @@ SUBPROCESSORS = (
         confirmed=False,
     ),
     Subprocessor(
-        "Paystack Payments Limited",
-        "Subscription payments (card details never reach SafeData)",
+        "Flutterwave Technology Solutions Limited",
+        "Subscription payments (card and bank details never reach SafeData)",
         "Nigeria",
         confirmed=False,
     ),
